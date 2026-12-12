@@ -1,0 +1,67 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+
+# Testing and development caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local IDE settings
+.vscode/
+.idea/
+
+# Model weights and caches
+models/
+checkpoints/
+.cache/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+
+# Generated indices and databases
+*.faiss
+*.sqlite
+*.sqlite3
+*.db
+
+# Local documents and datasets
+data/raw/
+data/processed/
+uploads/
+
+# Generated outputs and logs
+outputs/
+results/
+logs/
+*.log
+
+# Python packaging
+build/
+dist/
+*.egg-info/
+
+# Temporary files
+*.tmp
+*.bak
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
