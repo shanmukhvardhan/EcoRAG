@@ -245,3 +245,40 @@ Developer A may prepare A1 in parallel.
 
 Final test count, commit and peer review are
 to be recorded after verification.
+
+## B1–B3: Hierarchical Retrieval Engine
+
+### Status
+
+Implemented, locally tested, committed and pushed. Peer review and branch integration pending.
+
+### Implementation
+
+- B1: Numerically stable cosine similarity.
+- B2: HiSem-RAG reference adaptive threshold and separate EcoRAG bounded policy.
+- B3: Recursive hierarchical retrieval through shared DocumentIndex and EmbeddingModel interfaces.
+- Original evidence passage collection and provenance preservation.
+- Selection traces and previously unselected branch tracking.
+- Separate tracking of depth-limited nodes and result-limited leaves.
+- Similarity evaluation counting.
+
+### Verification
+
+- Similarity tests: 15 passed.
+- Adaptive threshold tests: 21 passed.
+- Retrieval tests: 13 passed.
+- Complete regression suite: 447 passed in 1.33 seconds.
+- Failed tests: 0.
+
+### Repository
+
+- Branch: feature/online-retrieval
+- Implementation commit: b7a42f7
+
+### Limitations
+
+- Retrieval integration currently verified using synthetic embeddings and documents.
+- Real BGE-M3 retrieval integration remains pending.
+- Original HiSem-RAG baseline fidelity requires further comparison.
+- Evidence coverage assessment and targeted recovery are not yet implemented.
+- No benchmark effectiveness claims have been established.

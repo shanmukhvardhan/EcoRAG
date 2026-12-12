@@ -307,3 +307,41 @@ Outstanding:
 - Mandatory provenance verification in the offline
   publication workflow.
 - Independent verification and final contract freeze.
+
+## Online Retrieval Design Decisions
+
+### Reference and bounded retrieval policies
+
+Maintain separate HISEM_REFERENCE and ECORAG_BOUNDED threshold policies.
+
+The reference policy preserves the inspected upstream threshold formulation and candidate-selection behavior. The bounded policy introduces numerical safeguards and strict candidate limits.
+
+The bounded policy is an engineering variant and must not be silently substituted for the original baseline.
+
+### Original evidence preservation
+
+Generated summaries are used for semantic navigation but are not treated as original source evidence.
+
+Retrieved evidence consists of Passage objects retaining original text, source spans and authoritative node ownership.
+
+### Retrieval instrumentation
+
+Record selected nodes, threshold-pruned branches, depth-limited nodes, result-limited leaves, candidate scores and similarity evaluation counts.
+
+This information supports subsequent requirement-level evidence assessment and targeted cross-section expansion.
+
+### Model deployment
+
+Initial prototype configuration:
+
+- LLM: Qwen2.5-3B.
+- Embedding model: BGE-M3.
+- Embedding dimension: 1024.
+- Backend: Ollama.
+- Private shared inference access: Tailscale Serve.
+
+Both local model APIs have been successfully verified.
+
+Qwen2.5-3B is a temporary prototype substitution for the originally planned larger LLM. Model comparisons will be conducted after establishing the working pipeline.
+
+Cross-machine embedding compatibility and Developer A's remote inference remain pending verification.
