@@ -361,7 +361,7 @@ class RecursiveHierarchySplitter:
                     updated_passage = replace(
                         chunk,
                         node_id=child_id,
-                        section_path=list(child.title_path),
+                        section_path=list(child.title_path[:-1]),
                         order_index=len(new_passages),
                     )
 

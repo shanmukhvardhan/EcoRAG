@@ -265,7 +265,10 @@ def test_chunk_offsets_cover_original_block(pipeline_data):
             passage.source_spans[0].char_start
         )
 
-        assert block_passages[0].source_spans[0].char_start == 0
+        assert (
+            block_passages[0].source_spans[0].char_start
+            == 0
+        )
 
         assert (
             block_passages[-1].source_spans[0].char_end
@@ -381,4 +384,31 @@ def test_invalid_document_type(pipeline_data):
             document,
             extraction,
             hierarchy,
+        )
+
+
+def test_passage_section_path_excludes_owner_title(
+    pipeline_data,
+):
+    """Verify passage section paths exclude the leaf title."""
+
+    document, extraction, hierarchy = pipeline_data
+
+    result = build_passages(
+        document,
+        extraction,
+        hierarchy,
+    )
+
+    node_lookup = {
+        node.node_id: node
+        for node in hierarchy.nodes
+    }
+
+    for passage in result.passages:
+
+        owner = node_lookup[passage.node_id]
+
+        assert passage.section_path == (
+            owner.title_path[:-1]
         )

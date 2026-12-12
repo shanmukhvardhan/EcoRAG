@@ -269,6 +269,21 @@ def test_source_text_can_be_reconstructed(long_document):
         max_chars=65,
     )
 
+    # Verify the section path of every resulting passage.
+    node_lookup = {
+        node.node_id: node
+        for node in result.nodes
+    }
+
+    for passage in result.passages:
+
+        owner = node_lookup[passage.node_id]
+
+        assert passage.section_path == (
+            owner.title_path[:-1]
+        )
+
+    # Verify exact reconstruction of every original block.
     for block in extraction.text_blocks:
 
         block_passages = [

@@ -241,7 +241,7 @@ class PassageBuilder:
 
                     original_text=chunk_text,
 
-                    section_path=list(leaf.title_path),
+                    section_path=list(leaf.title_path[:-1]),
 
                     source_spans=[source_span],
 
