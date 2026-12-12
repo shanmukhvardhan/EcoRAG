@@ -11,8 +11,13 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+<<<<<<< HEAD
 .coverage
 .coverage.*
+=======
+.coverage.*
+.coverage
+>>>>>>> origin/main
 htmlcov/
 
 # Environment variables and secrets
@@ -27,7 +32,11 @@ htmlcov/
 .idea/
 
 # Model weights and caches
+<<<<<<< HEAD
 models/
+=======
+/models/
+>>>>>>> origin/main
 checkpoints/
 .cache/
 *.safetensors
@@ -46,6 +55,7 @@ data/raw/
 data/processed/
 uploads/
 
+<<<<<<< HEAD
 # Generated outputs and logs
 outputs/
 results/
@@ -65,3 +75,13 @@ dist/
 .DS_Store
 Thumbs.db
 Desktop.ini
+=======
+# Generated outputs
+outputs/
+logs/
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+>>>>>>> origin/main

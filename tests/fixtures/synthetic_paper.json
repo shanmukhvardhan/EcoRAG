@@ -1,0 +1,298 @@
+{
+  "document": {
+    "content_hash": "ec35a072e398bc5da8eb318795cd7de820ee0d5f22c6be23618d29cf18eb61ea",
+    "document_id": "SYN001",
+    "page_count": null,
+    "root_id": "N0",
+    "source_metadata": {
+      "fixture_version": "1",
+      "synthetic": true
+    },
+    "source_name": "synthetic_paper",
+    "source_type": "synthetic",
+    "structure_case": "B",
+    "title": "Synthetic Research Paper",
+    "version": "1"
+  },
+  "embeddings": {
+    "N0": [
+      0.8,
+      0.6,
+      0.0
+    ],
+    "N1": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "N2": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "N3": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "N4": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "N5": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "N6": [
+      0.0,
+      0.0,
+      1.0
+    ]
+  },
+  "manifest": {
+    "document_id": "SYN001",
+    "document_version": "1",
+    "embedding_config": {
+      "dimension": 3,
+      "dtype": "float32",
+      "model_name": "synthetic-embedding",
+      "model_revision": "v1",
+      "normalized": true,
+      "representation_version": "node-semantic-v1"
+    },
+    "schema_version": "1.0.0"
+  },
+  "nodes": {
+    "N0": {
+      "children_ids": [
+        "N1",
+        "N2",
+        "N3"
+      ],
+      "depth": 0,
+      "document_id": "SYN001",
+      "heading_level": null,
+      "key_points": [
+        "20 training epochs",
+        "92% accuracy",
+        "Small dataset"
+      ],
+      "local_title": "Synthetic Research Paper",
+      "metadata": {},
+      "node_id": "N0",
+      "node_type": "root",
+      "order_index": 0,
+      "parent_id": null,
+      "structure_origin": "synthetic",
+      "summary": "Research methodology, evaluation results and study limitations.",
+      "title_path": [
+        "Synthetic Research Paper"
+      ]
+    },
+    "N1": {
+      "children_ids": [
+        "N4"
+      ],
+      "depth": 1,
+      "document_id": "SYN001",
+      "heading_level": 1,
+      "key_points": [
+        "20 epochs"
+      ],
+      "local_title": "Methodology",
+      "metadata": {},
+      "node_id": "N1",
+      "node_type": "section",
+      "order_index": 0,
+      "parent_id": "N0",
+      "structure_origin": "explicit",
+      "summary": "Model training procedure.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Methodology"
+      ]
+    },
+    "N2": {
+      "children_ids": [
+        "N5"
+      ],
+      "depth": 1,
+      "document_id": "SYN001",
+      "heading_level": 1,
+      "key_points": [
+        "92% accuracy"
+      ],
+      "local_title": "Results",
+      "metadata": {},
+      "node_id": "N2",
+      "node_type": "section",
+      "order_index": 1,
+      "parent_id": "N0",
+      "structure_origin": "explicit",
+      "summary": "Model evaluation results.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Results"
+      ]
+    },
+    "N3": {
+      "children_ids": [
+        "N6"
+      ],
+      "depth": 1,
+      "document_id": "SYN001",
+      "heading_level": 1,
+      "key_points": [
+        "Small dataset"
+      ],
+      "local_title": "Limitations",
+      "metadata": {},
+      "node_id": "N3",
+      "node_type": "section",
+      "order_index": 2,
+      "parent_id": "N0",
+      "structure_origin": "explicit",
+      "summary": "Study limitations.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Limitations"
+      ]
+    },
+    "N4": {
+      "children_ids": [],
+      "depth": 2,
+      "document_id": "SYN001",
+      "heading_level": null,
+      "key_points": [
+        "20 epochs"
+      ],
+      "local_title": "Training chunk",
+      "metadata": {},
+      "node_id": "N4",
+      "node_type": "content_chunk",
+      "order_index": 0,
+      "parent_id": "N1",
+      "structure_origin": "semantic_split",
+      "summary": "Model training procedure.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Methodology",
+        "Training chunk"
+      ]
+    },
+    "N5": {
+      "children_ids": [],
+      "depth": 2,
+      "document_id": "SYN001",
+      "heading_level": null,
+      "key_points": [
+        "92% accuracy"
+      ],
+      "local_title": "Accuracy chunk",
+      "metadata": {},
+      "node_id": "N5",
+      "node_type": "content_chunk",
+      "order_index": 0,
+      "parent_id": "N2",
+      "structure_origin": "semantic_split",
+      "summary": "Model evaluation results.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Results",
+        "Accuracy chunk"
+      ]
+    },
+    "N6": {
+      "children_ids": [],
+      "depth": 2,
+      "document_id": "SYN001",
+      "heading_level": null,
+      "key_points": [
+        "Small dataset"
+      ],
+      "local_title": "Dataset chunk",
+      "metadata": {},
+      "node_id": "N6",
+      "node_type": "content_chunk",
+      "order_index": 0,
+      "parent_id": "N3",
+      "structure_origin": "semantic_split",
+      "summary": "Study limitations.",
+      "title_path": [
+        "Synthetic Research Paper",
+        "Limitations",
+        "Dataset chunk"
+      ]
+    }
+  },
+  "passages": {
+    "P1": {
+      "document_id": "SYN001",
+      "node_id": "N4",
+      "normalized_text": "The model was trained for 20 epochs.",
+      "order_index": 0,
+      "original_text": "The model was trained for 20 epochs.",
+      "passage_id": "P1",
+      "section_path": [
+        "Synthetic Research Paper",
+        "Methodology"
+      ],
+      "source_spans": [
+        {
+          "char_end": 36,
+          "char_start": 0,
+          "paragraph_id": "U1",
+          "section_id": "N1",
+          "source_type": "benchmark",
+          "source_unit_id": "U1"
+        }
+      ]
+    },
+    "P2": {
+      "document_id": "SYN001",
+      "node_id": "N5",
+      "normalized_text": "The model achieved 92% accuracy.",
+      "order_index": 0,
+      "original_text": "The model achieved 92% accuracy.",
+      "passage_id": "P2",
+      "section_path": [
+        "Synthetic Research Paper",
+        "Results"
+      ],
+      "source_spans": [
+        {
+          "char_end": 32,
+          "char_start": 0,
+          "paragraph_id": "U2",
+          "section_id": "N2",
+          "source_type": "benchmark",
+          "source_unit_id": "U2"
+        }
+      ]
+    },
+    "P3": {
+      "document_id": "SYN001",
+      "node_id": "N6",
+      "normalized_text": "The study used a small dataset.",
+      "order_index": 0,
+      "original_text": "The study used a small dataset.",
+      "passage_id": "P3",
+      "section_path": [
+        "Synthetic Research Paper",
+        "Limitations"
+      ],
+      "source_spans": [
+        {
+          "char_end": 31,
+          "char_start": 0,
+          "paragraph_id": "U3",
+          "section_id": "N3",
+          "source_type": "benchmark",
+          "source_unit_id": "U3"
+        }
+      ]
+    }
+  }
+}
