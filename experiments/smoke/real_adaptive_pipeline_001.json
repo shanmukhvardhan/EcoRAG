@@ -1,0 +1,6 @@
+{
+  "experiment": "real_automatic_adaptive_pipeline",
+  "synthetic_document": true,
+  "real_llm": true,
+  "real_node_embeddings": true
+}

@@ -453,3 +453,61 @@ Implementation commit: 51fefe1
 - Actual PDF question answering.
 - QASPER evaluation.
 - Baseline comparisons and ablation studies.
+
+## Real-Model Automatic Adaptive Retrieval — Experiment 001
+
+### Status
+
+Successfully executed the complete EcoRAG online pipeline using actual Qwen2.5-3B and BGE-M3 inference on a controlled synthetic document hierarchy.
+
+### Model configuration
+
+- LLM: Qwen2.5-3B.
+- Embedding model: BGE-M3.
+- Embedding dimension: 1024.
+- Normalized embeddings: True.
+- Representation version: ecorag-node-semantic-v1.
+- Initial hierarchical retrieval k_max: 1.
+
+### Actual results
+
+- Hierarchy nodes: 7.
+- Real node embeddings: 7.
+- Initial retrieved passage: P1.
+- Initially unresolved requirement: R2 — Accuracy value.
+- Automatically recovered branch: N2 — Results.
+- Automatically recovered passage: P2.
+- Initial estimated coverage: 0.5.
+- Expanded estimated coverage: 1.0.
+- Final estimated coverage: 1.0.
+- Expansion rounds: 1.
+- Initial similarity evaluations: 5.
+- Additional similarity evaluations: 3.
+- Total similarity evaluations: 8.
+- Online embedding calls: 2.
+- LLM calls: 5.
+- Online pipeline latency: 7.094662 seconds.
+- Complete script execution time: 18.332043 seconds.
+- Stopping condition: all_supported.
+
+### Actual answer
+
+20 [P1]
+
+92% [P2]
+
+Both requested values and their associated citations were correct.
+
+### Significance
+
+This experiment demonstrates automatic requirement-conditioned evidence recovery from a previously unselected hierarchy branch using actual language model and embedding model inference.
+
+No missing evidence was manually injected.
+
+### Limitations
+
+The document hierarchy and existing semantic summaries are synthetic. Initial retrieval was deliberately restricted to one candidate per sibling group. The evidence assessor classified the absent accuracy evidence as uncertain rather than insufficient.
+
+The experiment verifies controlled real-model functionality but does not establish general retrieval effectiveness, benchmark performance or superiority over existing methods.
+
+Formal QASPER evaluation and baseline comparisons remain pending.
