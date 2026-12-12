@@ -7,7 +7,7 @@ of the HiSem-RAG methodological foundation.
 import math
 
 from collections.abc import Mapping, Sequence
-
+from ecorag.core.interfaces import SourceTextResolver
 from ecorag.core.schemas import (
     Document,
     Node,
@@ -545,6 +545,15 @@ def validate_source_span(
 
     if isinstance(span, PDFSourceSpan):
         _require(
+            span.extraction_method is None
+            or (
+                isinstance(span.extraction_method, str)
+                and span.extraction_method in ("native", "ocr")
+            ),
+            "PDF extraction_method must be native, ocr, or None.",
+            error,
+        )
+        _require(
             span.source_type is SourceType.PDF,
             "Invalid PDF source discriminator.",
             error,
@@ -1022,3 +1031,164 @@ def validate_document_index(
         embeddings,
         manifest.embedding_config,
     )
+
+
+
+# ==================================================
+# Source-text resolution and evidence reconstruction
+# ==================================================
+
+def resolve_source_span(
+    document: Document,
+    span: SourceSpan,
+    resolver: SourceTextResolver,
+) -> str:
+    """Resolve an exact source substring using its recorded offsets."""
+
+    validate_document(document)
+    validate_source_span(span, document)
+
+    try:
+        if isinstance(span, PDFSourceSpan):
+            source_text = resolver.get_pdf_block_text(
+                document.document_id,
+                document.version,
+                span.page_index,
+                span.block_id,
+            )
+
+        elif isinstance(span, BenchmarkSourceSpan):
+            source_text = resolver.get_benchmark_unit_text(
+                document.document_id,
+                document.version,
+                span.source_unit_id,
+            )
+
+        else:
+            raise SourceSpanValidationError(
+                "Unsupported source span type."
+            )
+
+    except KeyError as exc:
+        raise SourceSpanValidationError(
+            f"Unable to resolve source for document "
+            f"{document.document_id}, "
+            f"revision {document.version}: {exc}"
+        ) from exc
+
+    _require(
+        isinstance(source_text, str),
+        "Source resolver must return a string.",
+        SourceSpanValidationError,
+    )
+
+    _require(
+        span.char_end <= len(source_text),
+        f"Source span exceeds original text bounds: "
+        f"end={span.char_end}, length={len(source_text)}.",
+        SourceSpanValidationError,
+    )
+
+    return source_text[
+        span.char_start:span.char_end
+    ]
+
+
+def reconstruct_passage_text(
+    passage: Passage,
+    document: Document,
+    resolver: SourceTextResolver,
+) -> str:
+    """Reconstruct evidence from source spans in recorded order.
+
+    No implicit separators, normalization or whitespace changes
+    are applied.
+    """
+
+    validate_document(document)
+
+    _require(
+        isinstance(passage, Passage),
+        "Expected a Passage object.",
+        PassageValidationError,
+    )
+
+    _require(
+        passage.document_id == document.document_id,
+        "Passage and source document identities differ.",
+        PassageValidationError,
+    )
+
+    _require(
+        isinstance(passage.source_spans, list)
+        and bool(passage.source_spans),
+        "Passage must contain source spans.",
+        PassageValidationError,
+    )
+
+    parts = [
+        resolve_source_span(
+            document,
+            span,
+            resolver,
+        )
+        for span in passage.source_spans
+    ]
+
+    return "".join(parts)
+
+
+def validate_passage_provenance(
+    passage: Passage,
+    document: Document,
+    resolver: SourceTextResolver,
+) -> None:
+    """Verify that original evidence matches its source text."""
+
+    reconstructed = reconstruct_passage_text(
+        passage,
+        document,
+        resolver,
+    )
+
+    _require(
+        reconstructed == passage.original_text,
+        f"Source reconstruction mismatch for passage "
+        f"{passage.passage_id}.",
+        PassageValidationError,
+    )
+
+
+def validate_index_provenance(
+    document: Document,
+    passages: Mapping[str, Passage],
+    resolver: SourceTextResolver,
+) -> None:
+    """Verify source reconstruction for every evidence passage."""
+
+    validate_document(document)
+
+    _require(
+        isinstance(passages, Mapping),
+        "Passages must be provided as a mapping.",
+        PassageValidationError,
+    )
+
+    for passage_id, passage in passages.items():
+        _require(
+            isinstance(passage, Passage),
+            "Expected a Passage object.",
+            PassageValidationError,
+        )
+
+        _require(
+            passage_id == passage.passage_id,
+            f"Passage mapping key mismatch: {passage_id}.",
+            PassageValidationError,
+        )
+
+        validate_passage_provenance(
+            passage,
+            document,
+            resolver,
+        )

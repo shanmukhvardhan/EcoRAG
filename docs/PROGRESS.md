@@ -213,3 +213,35 @@ established yet.
 - Actual online retrieval.
 - Real model inference.
 - Benchmark evaluation.
+
+
+
+## SC9.1 — Provenance contract refinement
+
+Implementation submitted for verification.
+
+Files:
+
+- ecorag/core/schemas.py
+- ecorag/core/interfaces.py
+- ecorag/core/validation.py
+- ecorag/storage/source_text.py
+- tests/test_core/test_provenance.py
+
+Implemented:
+
+- Native and OCR extraction provenance.
+- Revision-aware source-text resolver.
+- Original PDF block and benchmark unit storage.
+- Source offset bounds validation.
+- Exact evidence reconstruction.
+- Passage and index provenance verification.
+- Backward-compatible PDFSourceSpan reconstruction.
+
+Existing shared reader, writer and embedding
+protocols are preserved.
+
+Developer A may prepare A1 in parallel.
+
+Final test count, commit and peer review are
+to be recorded after verification.

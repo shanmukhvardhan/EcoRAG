@@ -129,6 +129,7 @@ class PDFSourceSpan:
 
     bbox: tuple[float, float, float, float] | None = None
 
+    extraction_method: str | None = None
     source_type: SourceType = field(
         default=SourceType.PDF,
         init=False

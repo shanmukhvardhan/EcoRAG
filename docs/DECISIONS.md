@@ -253,3 +253,57 @@ missing evidence requirements.
 - Concurrent access guarantees.
 - Final review of SC4 through SC8.
 - Final shared-contract version approval.
+
+
+
+
+## DEC-014: Final provenance contract refinement
+
+Status: Implemented; final joint review pending.
+
+Developer A and Developer B agree on:
+
+- Optional PDFSourceSpan.extraction_method.
+- Supported extraction methods: native, ocr and None.
+- Page-specific geometry and rotation stored in
+  Document.source_metadata.
+- Multiple PDFSourceSpan records for disjoint
+  source regions.
+
+SourceTextResolver is introduced as a separate
+read-only protocol.
+
+Source lookup includes document identity and
+document revision.
+
+PDF source lookup additionally requires page_index
+and block_id.
+
+Benchmark source lookup requires source_unit_id.
+
+Source text must be returned without normalization
+or whitespace modification.
+
+Character offsets are zero-based and half-open.
+
+Passage reconstruction concatenates source
+substrings in recorded order without implicit
+separators.
+
+Original evidence must exactly match reconstructed
+source text when provenance validation is invoked.
+
+The existing DocumentIndex, DocumentIndexWriter
+and EmbeddingModel protocols remain unchanged.
+
+InMemorySourceTextResolver provides initial
+development support.
+
+Outstanding:
+
+- Final PDF coordinate-space conventions.
+- Agreement on multi-span separator handling.
+- Durable source-text persistence.
+- Mandatory provenance verification in the offline
+  publication workflow.
+- Independent verification and final contract freeze.

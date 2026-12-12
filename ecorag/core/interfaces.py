@@ -207,3 +207,23 @@ class EmbeddingModel(Protocol):
         Return an empty list for an empty input batch.
         """
         ...
+
+@runtime_checkable
+class SourceTextResolver(Protocol):
+
+    def get_pdf_block_text(
+        self,
+        document_id: str,
+        document_version: str,
+        page_index: int,
+        block_id: str,
+    ) -> str:
+        ...
+
+    def get_benchmark_unit_text(
+        self,
+        document_id: str,
+        document_version: str,
+        source_unit_id: str,
+    ) -> str:
+        ...
