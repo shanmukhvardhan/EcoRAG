@@ -450,3 +450,78 @@ def test_invalid_config():
     with pytest.raises(ValueError):
 
         AnswerConfig(max_attempts=0)
+
+def test_generic_placeholder_claims_rejected(
+    context,
+    complete_coverage,
+):
+
+    response = make_response(
+        make_claim(
+            "R1",
+            "Answer supported by the evidence.",
+            ["P1"],
+        ),
+        make_claim(
+            "R2",
+            "Answer supported by the evidence.",
+            ["P2"],
+        ),
+    )
+
+    result = GroundedAnswerGenerator(
+        FakeLLM(response),
+        AnswerConfig(max_attempts=1),
+    ).generate(
+        QUESTION,
+        context,
+        complete_coverage,
+    )
+
+    assert result.status == AnswerStatus.GENERATION_FAILED
+
+    assert result.used_fallback
+
+    assert result.claims == ()
+
+    assert result.citations == ()
+
+
+def test_placeholder_response_retry_success(
+    context,
+    complete_coverage,
+):
+
+    invalid_response = make_response(
+        make_claim(
+            "R1",
+            "Answer supported by the evidence.",
+            ["P1"],
+        ),
+        make_claim(
+            "R2",
+            "Answer supported by the evidence.",
+            ["P2"],
+        ),
+    )
+
+    llm = FakeLLM(
+        invalid_response,
+        complete_response(),
+    )
+
+    result = GroundedAnswerGenerator(llm).generate(
+        QUESTION,
+        context,
+        complete_coverage,
+    )
+
+    assert result.status == AnswerStatus.COMPLETE
+
+    assert result.attempts == 2
+
+    assert "20 epochs" in result.answer
+
+    assert "92% accuracy" in result.answer
+
+    assert not result.used_fallback
