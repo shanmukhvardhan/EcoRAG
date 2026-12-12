@@ -282,3 +282,40 @@ Implemented, locally tested, committed and pushed. Peer review and branch integr
 - Original HiSem-RAG baseline fidelity requires further comparison.
 - Evidence coverage assessment and targeted recovery are not yet implemented.
 - No benchmark effectiveness claims have been established.
+
+## B4–B5: Requirement Decomposition and Evidence Coverage
+
+### Status
+
+Implemented and locally tested.
+
+### Completed functionality
+
+- Injectable language model protocol.
+- Strict structured JSON response validation.
+- Atomic question requirement decomposition.
+- Focused queries for missing evidence recovery.
+- Requirement-level supported, uncertain and insufficient classifications.
+- Supporting passage identifier validation.
+- Evidence-based assessment rationales.
+- Estimated requirement coverage calculation.
+- Unresolved requirement identification.
+- Bounded structured-output retries.
+- Conservative fallback behavior.
+- Initial retrieval-to-coverage integration.
+
+### Verification
+
+- JSON output validation: 18 tests passed.
+- Requirement decomposition: 24 tests passed.
+- Evidence coverage assessment: 25 tests passed.
+- Complete regression suite: 514 tests passed in 1.48 seconds.
+- Failed tests: 0.
+
+### Limitations
+
+- Semantic assessment behavior currently tested using deterministic fake LLM responses.
+- Real Qwen2.5-3B assessment quality remains unverified.
+- Estimated requirement coverage is not equivalent to gold evidence completeness.
+- Prompt token budgeting remains pending.
+- Targeted cross-section expansion has not yet been implemented.
