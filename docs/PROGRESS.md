@@ -386,3 +386,70 @@ Implementation commit: 4663904
 - No-progress termination may leave useful unexplored branches.
 - Final context reranking and reassessment remain pending.
 - QASPER benchmark evaluation remains pending.
+
+## B7–B8: Grounded Answer Generation and Online Pipeline Integration
+
+### Status
+
+Implemented, locally tested, committed and pushed.
+
+### Completed functionality
+
+- Requirement-aware final evidence selection.
+- Preservation of complete supporting evidence groups where possible.
+- Configurable passage and serialized evidence character budgets.
+- Final context evidence coverage reassessment.
+- Structured requirement-level answer generation.
+- Citation identifier validation and original source provenance resolution.
+- Explicit unresolved requirement disclosure.
+- Complete, partial, insufficient-evidence and generation-failed answer statuses.
+- Unified EcoRAGPipeline interface.
+- End-to-end runtime metrics and stage latency instrumentation.
+
+### Verification
+
+- Context builder: 15 tests passed.
+- Grounded answer generation: 19 tests passed.
+- Complete QA pipeline: 10 tests passed.
+- Complete regression suite: 601 passed in 1.96 seconds.
+- Failed tests: 0.
+
+### Controlled end-to-end integration
+
+The synthetic integration test demonstrates initial evidence retrieval, requirement-level assessment, targeted missing-evidence recovery, final context reassessment and grounded answer generation.
+
+Initial estimated coverage: 50%.
+
+Expanded estimated coverage: 100%.
+
+Final estimated coverage: 100%.
+
+Additional recovered passage: P2.
+
+Total similarity evaluations: 8.
+
+Embedding calls: 2.
+
+LLM calls: 5.
+
+Expansion rounds: 1.
+
+The final context loss test additionally verifies that removed evidence causes unresolved requirements to be disclosed.
+
+These are deterministic implementation verification results, not real-model benchmark effectiveness results.
+
+### Repository
+
+Branch: feature/online-pipeline-integration
+
+Implementation commit: 51fefe1
+
+### Remaining work
+
+- Real model client integration.
+- Offline and online branch integration.
+- Cross-machine embedding compatibility verification.
+- Full prompt-token budgeting.
+- Actual PDF question answering.
+- QASPER evaluation.
+- Baseline comparisons and ablation studies.
