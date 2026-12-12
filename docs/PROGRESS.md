@@ -319,3 +319,70 @@ Implemented and locally tested.
 - Estimated requirement coverage is not equivalent to gold evidence completeness.
 - Prompt token budgeting remains pending.
 - Targeted cross-section expansion has not yet been implemented.
+
+## B6: Adaptive Cross-Section Expansion
+
+### Status
+
+Implemented, locally tested, committed and pushed.
+
+### Completed functionality
+
+- Requirement-focused query embedding generation.
+- Ranking previously unselected hierarchy branches.
+- Targeted recursive branch exploration.
+- Recovery from threshold-pruned, depth-limited and result-limited regions.
+- Original evidence merging and passage-ID deduplication.
+- Preservation of original evidence and source provenance.
+- Coverage reassessment following productive expansion rounds.
+- Configurable expansion budgets and stopping conditions.
+- Focused query embedding caching.
+- Expansion history and computational efficiency instrumentation.
+
+### Verification
+
+- Branch ranking: 8 tests passed.
+- Evidence merging: 14 tests passed.
+- Adaptive expansion: 21 tests passed.
+- Complete regression suite: 557 passed in 1.71 seconds.
+- Failed tests: 0.
+
+### Controlled integration demonstration
+
+Initial evidence: P1.
+
+Initial estimated coverage: 50%.
+
+Unresolved requirement: R2 — Achieved accuracy.
+
+Recovered branch: N2 — Results.
+
+Recovered evidence: P2.
+
+Final estimated coverage: 100%.
+
+Additional similarity evaluations: 3.
+
+Additional embedding calls: 1.
+
+Additional coverage assessment calls: 1.
+
+Termination: ALL_SUPPORTED.
+
+This demonstration uses synthetic embeddings and deterministic mock LLM assessments. It is an implementation verification result, not an experimental effectiveness claim.
+
+### Repository
+
+Branch: feature/adaptive-expansion
+
+Implementation commit: 4663904
+
+### Limitations
+
+- Real-model recovery effectiveness remains unverified.
+- Character-based evidence budgets are not exact token budgets.
+- Fixed child breadth is a provisional recovery strategy.
+- Candidate ordering may introduce bias under tight budgets.
+- No-progress termination may leave useful unexplored branches.
+- Final context reranking and reassessment remain pending.
+- QASPER benchmark evaluation remains pending.

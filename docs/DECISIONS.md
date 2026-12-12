@@ -345,3 +345,33 @@ Both local model APIs have been successfully verified.
 Qwen2.5-3B is a temporary prototype substitution for the originally planned larger LLM. Model comparisons will be conducted after establishing the working pipeline.
 
 Cross-machine embedding compatibility and Developer A's remote inference remain pending verification.
+
+## Adaptive Cross-Section Expansion Decisions
+
+Expansion is triggered only when initial evidence coverage contains unresolved requirements.
+
+Both uncertain and insufficient requirements are eligible for targeted recovery.
+
+Recovery candidates originate from the existing hierarchical retrieval trace, including threshold-pruned branches, unexplored children of depth-limited nodes and result-limited leaves.
+
+No independent coarse retrieval stage is introduced.
+
+The initial expansion configuration is:
+
+- Maximum rounds: 2.
+- Branches per requirement: 2.
+- Children per node: 2.
+- Maximum additional node similarity evaluations: 50.
+- Maximum additional passages: 10.
+- Evidence character budget: 6000.
+- Minimum branch similarity: 0.0.
+
+These values are provisional pilot defaults, not experimentally optimized settings.
+
+Existing evidence is retained during expansion. New evidence is deduplicated by authoritative passage ID.
+
+Coverage is reassessed after productive expansion rounds. Coverage is permitted to decrease when newly discovered evidence introduces ambiguity or contradiction.
+
+The controller returns unresolved requirements explicitly when recovery terminates without sufficient evidence.
+
+Final context selection, token budgeting and final evidence coverage reassessment will be implemented during answer generation and pipeline orchestration.
