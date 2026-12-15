@@ -3,6 +3,12 @@
 
 This module performs heuristic structure assessment.
 It does not construct the final document hierarchy.
+
+Reliability improvements:
+- Conservative alphabetic section numbering.
+- Figure and table caption filtering.
+- Whitespace-preserving printed ToC parsing.
+- Unicode leader character support.
 """
 
 from dataclasses import dataclass
@@ -59,31 +65,72 @@ class StructureAssessment:
     rationale: str
 
 
+# Alphabetic prefixes require punctuation or hierarchical
+# numbering. Ordinary sentences beginning with A or I
+# must not receive explicit numbering scores.
+
+_NUMBERING_PATTERN = (
+    r"(?:"
+    r"(?:chapter|section)\s+\d+[A-Za-z]?[.)]?"
+    r"|"
+    r"\d+(?:\.\d+){0,5}[.)]?"
+    r"|"
+    r"[A-Z](?:\.\d+){1,3}[.)]?"
+    r"|"
+    r"[A-Z][.)]"
+    r")"
+)
+
 _NUMBERED_HEADING = re.compile(
-    r"^(?:"
-    r"(?:chapter|section)\s+\d+[A-Za-z]?"
-    r"|"
-    r"\d+(?:\.\d+){0,5}"
-    r"|"
-    r"[A-Z](?:\.\d+){0,3}"
-    r")[.)]?\s+\S+",
+    rf"^{_NUMBERING_PATTERN}\s+\S+",
     re.IGNORECASE,
 )
 
 _NUMBER_PREFIX = re.compile(
-    r"^(?:(?:chapter|section)\s+\d+[A-Za-z]?"
-    r"|\d+(?:\.\d+){0,5}"
-    r"|[A-Z](?:\.\d+){0,3})[.)]?\s+",
+    rf"^{_NUMBERING_PATTERN}\s+",
     re.IGNORECASE,
 )
 
 _PAGE_LABEL = r"(?:\d{1,4}|[ivxlcdm]+)"
 
 
+# Recognize common numbered scientific figure/table captions.
+# Do not classify general sentences such as
+# "Figure analysis methods" as captions.
+
+_CAPTION_PREFIX = re.compile(
+    r"^(?:"
+    r"fig(?:ure)?\.?"
+    r"|"
+    r"table"
+    r"|"
+    r"algorithm"
+    r"|"
+    r"listing"
+    r"|"
+    r"plate"
+    r")"
+    r"\s+"
+    r"(?:[A-Z]\.?)?"
+    r"\d+(?:[.-]\d+)*[A-Za-z]?"
+    r"(?=\s|[:.)\-\u2013\u2014]|$)",
+    re.IGNORECASE,
+)
+
+
+def _is_caption(text: str) -> bool:
+    """Recognize common numbered figure and table captions."""
+
+    return bool(
+        _CAPTION_PREFIX.match(text.strip())
+    )
+
+
 def _normalise_title(text: str) -> str:
     """Normalize a title for comparison only."""
 
     text = " ".join(text.split()).strip()
+
     text = _NUMBER_PREFIX.sub("", text)
 
     return text.strip(" .\t").casefold()
@@ -114,6 +161,15 @@ def _heading_level(text: str) -> int | None:
     if numeric:
         return numeric.group(1).count(".") + 1
 
+    alphabetic = re.match(
+        r"^([A-Z](?:\.\d+)*)",
+        prefix,
+        re.IGNORECASE,
+    )
+
+    if alphabetic:
+        return alphabetic.group(1).count(".") + 1
+
     return 1
 
 
@@ -125,22 +181,30 @@ def _parse_printed_toc_line(
     Supports:
     - Dotted leaders.
     - Middle-dot leaders.
-    - Ellipsis leaders.
+    - Unicode ellipsis leaders.
     - Leaders containing spaces between dots.
     - Whitespace-separated page labels.
+    - Tab-separated page labels.
 
     Returns (title, printed_page_label).
     """
 
-    line = " ".join(line.split()).strip()
+    # Preserve internal whitespace until the alignment
+    # separator has been identified.
+    line = line.strip()
 
     if not line:
         return None
 
-    # First try explicit dot, middle-dot or ellipsis leaders.
+    # Unicode escapes avoid encoding-dependent corruption.
+    # A single Unicode ellipsis represents multiple dots.
     leader_pattern = re.compile(
-        rf"(?P<title>.+?)\s*"
-        rf"(?P<leader>(?:[.·…]\s*){{2,}})"
+        rf"^(?P<title>.+?)\s*"
+        rf"(?P<leader>"
+        rf"(?:[.\u00b7]\s*){{2,}}"
+        rf"|"
+        rf"(?:\u2026\s*)+"
+        rf")"
         rf"\s*(?P<page>{_PAGE_LABEL})$",
         re.IGNORECASE,
     )
@@ -148,16 +212,21 @@ def _parse_printed_toc_line(
     match = leader_pattern.match(line)
 
     if match:
-        title = match.group("title").strip()
+
+        title = " ".join(
+            match.group("title").split()
+        ).strip()
+
         page_label = match.group("page")
 
         if title:
             return title, page_label
 
-    # Some PDFs represent ToC alignment using spaces or tabs
-    # instead of visible leader characters.
+    # Some PDFs use multiple spaces or tabs to align
+    # page labels instead of visible leader characters.
     whitespace_pattern = re.compile(
-        rf"^(?P<title>.+?)\s{{2,}}"
+        rf"^(?P<title>.+?)"
+        rf"(?:[ ]{{2,}}|[ \t]*\t[ \t]*)"
         rf"(?P<page>{_PAGE_LABEL})$",
         re.IGNORECASE,
     )
@@ -165,7 +234,11 @@ def _parse_printed_toc_line(
     match = whitespace_pattern.match(line)
 
     if match:
-        title = match.group("title").strip()
+
+        title = " ".join(
+            match.group("title").split()
+        ).strip()
+
         page_label = match.group("page")
 
         if title:
@@ -184,6 +257,7 @@ def _get_printed_toc_entries(
     blocks_by_page = {}
 
     for block in result.text_blocks:
+
         blocks_by_page.setdefault(
             block.page_index,
             [],
@@ -217,7 +291,9 @@ def _get_printed_toc_entries(
                 "table of contents",
                 "contents page",
             }:
+
                 toc_heading_index = index
+
                 break
 
         if toc_heading_index is None:
@@ -260,6 +336,7 @@ def extract_pdf_toc(
     entries = []
 
     try:
+
         with pymupdf.open(path) as document:
 
             for item in document.get_toc(simple=True):
@@ -280,11 +357,13 @@ def extract_pdf_toc(
                 )
 
     except pymupdf.FileDataError as exc:
+
         raise ValueError(
             f"Unable to read PDF ToC: {path}"
         ) from exc
 
     if result is not None:
+
         entries.extend(
             _get_printed_toc_entries(result)
         )
@@ -324,6 +403,7 @@ def detect_heading_candidates(
         ]
 
         if sizes:
+
             block_font_sizes.append(
                 statistics.median(sizes)
             )
@@ -346,6 +426,16 @@ def detect_heading_candidates(
         ).strip()
 
         if not text or len(text) > 180:
+            continue
+
+        matched_toc = (
+            _normalise_title(text) in toc_titles
+        )
+
+        # Captions should remain ordinary content blocks.
+        # An explicit ToC match is retained as stronger
+        # structural evidence.
+        if _is_caption(text) and not matched_toc:
             continue
 
         spans = [
@@ -373,40 +463,64 @@ def detect_heading_candidates(
             _NUMBERED_HEADING.match(text)
         )
 
-        matched_toc = (
-            _normalise_title(text) in toc_titles
-        )
-
         score = 0
         reasons = []
 
         if numbered:
+
             score += 3
-            reasons.append("explicit_numbering")
+
+            reasons.append(
+                "explicit_numbering"
+            )
 
         if font_size >= body_font_size * 1.15:
+
             score += 2
-            reasons.append("larger_font")
+
+            reasons.append(
+                "larger_font"
+            )
 
         if is_bold:
+
             score += 2
-            reasons.append("bold_formatting")
+
+            reasons.append(
+                "bold_formatting"
+            )
 
         if len(text) <= 120:
+
             score += 1
-            reasons.append("short_text")
+
+            reasons.append(
+                "short_text"
+            )
 
         if text.isupper() and len(text) > 3:
+
             score += 1
-            reasons.append("uppercase_style")
+
+            reasons.append(
+                "uppercase_style"
+            )
 
         if matched_toc:
+
             score += 4
-            reasons.append("toc_match")
+
+            reasons.append(
+                "toc_match"
+            )
 
         if text.endswith((".", "?", "!", ";")):
+
             score -= 2
-            reasons.append("sentence_punctuation")
+
+            reasons.append(
+                "sentence_punctuation"
+            )
 
         if score < 4:
             continue
@@ -456,6 +570,7 @@ def assess_document_structure(
     )
 
     toc_present = bool(toc_entries)
+
     headings_present = bool(headings)
 
     matched_titles = {
