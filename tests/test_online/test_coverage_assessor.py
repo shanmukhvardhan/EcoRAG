@@ -583,3 +583,40 @@ def test_retrieval_to_coverage_integration(
     assert "N2" in retrieval.pruned_branch_ids
 
     assert coverage.evidence_passage_ids == ("P1",)
+
+
+def test_long_ids_resolved_from_aliases(
+    requirements,
+    evidence,
+):
+
+    passages = [
+        replace(
+            evidence[0],
+            passage_id="DOC::TRAINING::0001",
+        ),
+        replace(
+            evidence[1],
+            passage_id="DOC::RESULTS::0002",
+        ),
+    ]
+
+    llm = FakeLLM(complete_response())
+
+    result = EvidenceCoverageAssessor(llm).assess(
+        QUESTION,
+        requirements,
+        passages,
+    )
+
+    assert result.all_supported
+
+    assert result.assessments[0].supporting_passage_ids == (
+        "DOC::TRAINING::0001",
+    )
+
+    assert result.assessments[1].supporting_passage_ids == (
+        "DOC::RESULTS::0002",
+    )
+
+    assert "DOC::TRAINING::0001" not in llm.prompts[0]

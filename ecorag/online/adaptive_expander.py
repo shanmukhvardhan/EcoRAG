@@ -361,9 +361,13 @@ class AdaptiveExpander:
 
             context_blocked = False
 
-            for requirement in (
-                result.final_coverage.unresolved_requirements
-            ):
+            unresolved_requirements = (
+    result.final_coverage.unresolved_requirements
+)
+
+            for requirement_position, requirement in enumerate(
+    unresolved_requirements
+):
 
                 remaining_nodes = (
 
@@ -430,6 +434,28 @@ class AdaptiveExpander:
                     focused_query
                 ]
 
+                requirements_remaining = (
+    len(unresolved_requirements)
+    - requirement_position
+)
+
+                requirement_budget = max(
+    1,
+    remaining_nodes // requirements_remaining,
+)
+
+                ranking_budget = min(
+    len(eligible),
+    max(
+        1,
+        (requirement_budget * 2) // 3,
+    ),
+)
+
+                requirement_start = (
+    result.similarity_evaluations
+)
+
                 ranked, evaluations = self.ranker.rank(
 
                     document_id,
@@ -438,7 +464,7 @@ class AdaptiveExpander:
 
                     eligible,
 
-                    remaining_nodes,
+                    ranking_budget,
                 )
 
                 result.similarity_evaluations += evaluations
@@ -485,7 +511,21 @@ class AdaptiveExpander:
 
                         - result.similarity_evaluations
                     )
+                    remaining_nodes = min(
+    self.config.max_node_evaluations
+    - result.similarity_evaluations,
 
+    requirement_budget
+    - (
+        result.similarity_evaluations
+        - requirement_start
+    ),
+)
+
+                    remaining_nodes = max(
+    0,
+    remaining_nodes,
+)
                     recovered, deferred, evaluations = (
                         self._search_branch(
 

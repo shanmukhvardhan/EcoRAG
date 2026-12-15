@@ -274,7 +274,8 @@ def test_mixed_document_evidence(
         )
 
 
-def test_preserve_joint_support_group(
+
+def test_balance_supported_requirements(
     evidence,
     coverage,
 ):
@@ -301,8 +302,39 @@ def test_preserve_joint_support_group(
 
     assert result.selected_passage_ids == (
         "P1",
-        "P3",
+        "P2",
     )
+
+
+def test_preserve_joint_support_when_capacity_allows(
+    evidence,
+    coverage,
+):
+
+    combined = replace(
+        coverage.assessments[0],
+        supporting_passage_ids=("P1", "P3"),
+    )
+
+    revised = replace(
+        coverage,
+        assessments=(
+            combined,
+            coverage.assessments[1],
+        ),
+    )
+
+    result = ContextBuilder(
+        ContextConfig(max_passages=3)
+    ).build(
+        evidence,
+        revised,
+    )
+
+    assert set(
+        result.selected_passage_ids
+    ) == {"P1", "P2", "P3"}
+
 
 
 def test_serialized_context_size(

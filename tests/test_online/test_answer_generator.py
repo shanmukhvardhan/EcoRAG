@@ -525,3 +525,93 @@ def test_placeholder_response_retry_success(
     assert "92% accuracy" in result.answer
 
     assert not result.used_fallback
+
+
+def test_long_ids_preserve_citation_provenance(
+    context,
+    complete_coverage,
+):
+
+    items = []
+
+    for position, item in enumerate(
+        context.passages,
+        start=1,
+    ):
+
+        passage = replace(
+            item.passage,
+            passage_id=f"DOCUMENT::PASSAGE::{position}",
+        )
+
+        items.append(
+            replace(
+                item,
+                passage=passage,
+            )
+        )
+
+    revised_coverage = replace(
+        complete_coverage,
+        assessments=tuple(
+            replace(
+                assessment,
+                supporting_passage_ids=(
+                    items[position].passage.passage_id,
+                ),
+            )
+            for position, assessment in enumerate(
+                complete_coverage.assessments
+            )
+        ),
+        evidence_passage_ids=tuple(
+            item.passage.passage_id
+            for item in items
+        ),
+    )
+
+    revised_context = ContextBuilder().build(
+        items,
+        revised_coverage,
+    )
+
+    llm = FakeLLM(complete_response())
+
+    result = GroundedAnswerGenerator(llm).generate(
+        QUESTION,
+        revised_context,
+        revised_coverage,
+    )
+
+    assert result.status == AnswerStatus.COMPLETE
+
+    assert result.citations[0].passage_id == (
+        "DOCUMENT::PASSAGE::1"
+    )
+
+    assert result.citations[0].source_spans == tuple(
+        items[0].passage.source_spans
+    )
+
+    assert "DOCUMENT::PASSAGE::1" not in llm.prompts[0]
+
+
+def test_mismatched_serialized_context_rejected(
+    context,
+    complete_coverage,
+):
+
+    invalid = replace(
+        context,
+        evidence_text="[]",
+    )
+
+    with pytest.raises(ValueError):
+
+        GroundedAnswerGenerator(
+            FakeLLM()
+        ).generate(
+            QUESTION,
+            invalid,
+            complete_coverage,
+        )
