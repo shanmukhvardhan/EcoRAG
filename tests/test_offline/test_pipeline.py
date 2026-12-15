@@ -49,7 +49,7 @@ class FakeEmbeddingModel:
             model_revision="v1",
             dimension=3,
             normalized=True,
-            representation_version="node-semantic-v1",
+            representation_version="ecorag-node-semantic-v2-title-path",
         )
 
     @property
