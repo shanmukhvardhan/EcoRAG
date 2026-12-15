@@ -14,6 +14,7 @@ Existing published bundles are never overwritten.
 
 from dataclasses import dataclass
 import os
+import json
 import shutil
 import tempfile
 
@@ -35,6 +36,7 @@ from ecorag.storage.in_memory import (
 from ecorag.storage.source_text_json import (
     SourceTextSerializationError,
     source_text_to_json,
+    benchmark_source_text_to_json,
     source_text_from_json,
     validate_source_text_identity,
 )
@@ -128,11 +130,22 @@ def _load_bundle_directory(
     manifest = index.get_manifest(document_id)
 
     # Reconstruct source text against the exact index revision.
+    source_json = source_text_path.read_text(
+        encoding="utf-8"
+    )
+
     resolver = source_text_from_json(
-        source_text_path.read_text(encoding="utf-8"),
+        source_json,
         expected_document_id=document.document_id,
         expected_document_version=document.version,
     )
+
+    source_data = json.loads(source_json)
+
+    if source_data["source_type"] != document.source_type.value:
+        raise IndexBundleError(
+            "Source-text type does not match the index document."
+        )
 
     # Check source identity against the manifest.
     validate_source_text_identity(
@@ -162,8 +175,10 @@ def _load_bundle_directory(
 def save_index_bundle(
     index: InMemoryDocumentIndex,
     document_id: str,
-    extraction,
-    output_directory: str | Path,
+    extraction=None,
+    output_directory: str | Path | None = None,
+    *,
+    source_units=None,
 ) -> LoadedIndexBundle:
     """Atomically publish a validated two-file index bundle.
 
@@ -183,9 +198,9 @@ def save_index_bundle(
             "document_id must be nonempty."
         )
 
-    if extraction is None or not hasattr(extraction, "text_blocks"):
-        raise TypeError(
-            "A valid PDFExtractionResult is required."
+    if output_directory is None:
+        raise ValueError(
+            "output_directory is required."
         )
 
     target = Path(output_directory).expanduser().resolve()
@@ -207,9 +222,36 @@ def save_index_bundle(
     document = data["document"]
     manifest = data["manifest"]
 
-    if document.source_type.value != "pdf":
+    source_type = document.source_type.value
+
+    if source_type == "pdf":
+        if (
+            extraction is None
+            or not hasattr(extraction, "text_blocks")
+        ):
+            raise TypeError(
+                "A valid PDFExtractionResult is required."
+            )
+
+        if source_units is not None:
+            raise ValueError(
+                "PDF bundles cannot accept benchmark source units."
+            )
+
+    elif source_type == "benchmark":
+        if source_units is None:
+            raise TypeError(
+                "Benchmark source units are required."
+            )
+
+        if extraction is not None:
+            raise ValueError(
+                "Benchmark bundles cannot accept PDF extraction."
+            )
+
+    else:
         raise IndexBundleError(
-            "This bundle publisher currently supports PDF documents only."
+            "Unsupported document source type."
         )
 
     if manifest.document_id != document.document_id:
@@ -255,11 +297,19 @@ def save_index_bundle(
         # 2. Write source_text.json
         # --------------------------------------------------
 
-        source_text = source_text_to_json(
-            document_id=document.document_id,
-            document_version=document.version,
-            blocks=extraction.text_blocks,
-        )
+        if source_type == "pdf":
+            source_text = source_text_to_json(
+                document_id=document.document_id,
+                document_version=document.version,
+                blocks=extraction.text_blocks,
+            )
+
+        else:
+            source_text = benchmark_source_text_to_json(
+                document_id=document.document_id,
+                document_version=document.version,
+                source_units=source_units,
+            )
 
         source_text_path = (
             temporary_directory / "source_text.json"
