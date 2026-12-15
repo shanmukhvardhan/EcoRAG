@@ -1,8 +1,8 @@
-
 """Run EcoRAG question answering on a validated PDF index."""
 
 import argparse
 import json
+import sys
 
 from dataclasses import asdict
 from pathlib import Path
@@ -161,6 +161,7 @@ def display_coverage(label, coverage):
     )
 
     print("Fallback:", coverage.used_fallback)
+    print("Validation error:", coverage.error)
 
 
 def make_report(result, bundle, args):
@@ -328,6 +329,10 @@ def parse_args():
 
 def main():
 
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
     args = parse_args()
 
     started = perf_counter()
@@ -392,6 +397,7 @@ def main():
         api_key="ollama",
         temperature=0.0,
         timeout=120.0,
+        json_mode=True,
     )
 
     embedding_model = OpenAICompatibleEmbeddingModel(
@@ -446,6 +452,40 @@ def main():
         document_id,
         args.question,
     )
+
+    report = make_report(
+        result,
+        bundle,
+        args,
+    )
+
+    report["llm_json_mode"] = True
+    report["llm_generation_metadata"] = llm.generation_metadata
+    report["script_elapsed_seconds"] = (
+        perf_counter() - started
+    )
+
+    if output_path is not None:
+
+        output_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        with output_path.open(
+            "x",
+            encoding="utf-8",
+        ) as file:
+
+            json.dump(
+                report,
+                file,
+                indent=2,
+                ensure_ascii=False,
+            )
+
+        print("\nExperiment saved:", output_path)
+
 
     print("\nREQUIREMENT DECOMPOSITION")
     print("-" * 65)
@@ -588,50 +628,9 @@ def main():
                 span.char_end,
             )
 
-    print("\n[5/5] Generating experiment report")
-
-    report = make_report(
-        result,
-        bundle,
-        args,
-    )
-
-    report["script_elapsed_seconds"] = (
-        perf_counter() - started
-    )
-
-    print(
-        json.dumps(
-            report["metrics"],
-            indent=2,
-        )
-    )
-
-    print(
-        "Total similarity evaluations:",
-        report["total_similarity_evaluations"],
-    )
-
-    if output_path is not None:
-
-        output_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
-        with output_path.open(
-            "x",
-            encoding="utf-8",
-        ) as file:
-
-            json.dump(
-                report,
-                file,
-                indent=2,
-                ensure_ascii=False,
-            )
-
-        print("\nExperiment saved:", output_path)
+    print("\n[5/5] Experiment metrics")
+    print(json.dumps(report["metrics"], indent=2))
+    print("Total similarity evaluations:", report["total_similarity_evaluations"])
 
 
 if __name__ == "__main__":

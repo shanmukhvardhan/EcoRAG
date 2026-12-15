@@ -1,4 +1,3 @@
-
 """OpenAI-compatible local LLM client for EcoRag."""
 
 import os
@@ -27,6 +26,7 @@ class OpenAICompatibleLLM:
         temperature: float = 0.1,
         timeout: float = 120.0,
         client=None,
+        json_mode: bool = False,
     ):
         if not model_name.strip():
             raise ValueError("model_name cannot be empty.")
@@ -71,6 +71,8 @@ class OpenAICompatibleLLM:
             )
 
         self.client = client
+        self.json_mode = json_mode
+        self.generation_metadata = []
 
     def generate(
         self,
@@ -86,6 +88,8 @@ class OpenAICompatibleLLM:
             raise ValueError(
                 "max_tokens must be a positive integer."
             )
+
+        options = {"response_format": {"type": "json_object"}} if self.json_mode else {}
 
         response = self.client.chat.completions.create(
             model=self.model_name,
@@ -105,9 +109,17 @@ class OpenAICompatibleLLM:
             ],
             temperature=self.temperature,
             max_tokens=max_tokens,
+            **options,
         )
 
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        usage = getattr(response, "usage", None)
+        self.generation_metadata.append({
+            "finish_reason": getattr(choice, "finish_reason", None),
+            "prompt_tokens": getattr(usage, "prompt_tokens", None),
+            "completion_tokens": getattr(usage, "completion_tokens", None),
+        })
+        content = choice.message.content
 
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError(
