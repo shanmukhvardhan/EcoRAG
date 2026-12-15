@@ -25,12 +25,19 @@ def evaluate_result(case: EvaluationCase, result) -> dict:
         "cited": source_units(span for citation in result.answer.citations
                               for span in citation.source_spans),
     }
+    # Paragraph-only scores: heading-only references cannot be scored as
+    # empty evidence. Mixed references retain their mapped paragraphs.
+    eligible = [i for i, ref in enumerate(refs)
+                if ref.evidence_ids or not ref.heading_evidence]
     scores = {}
     for stage, units in stages.items():
         candidates = [evidence_score(units, ref.evidence_ids) for ref in refs]
-        best = max(range(len(refs)), key=lambda i: candidates[i].f1)
-        scores[stage] = {**asdict(candidates[best]), "reference_index": best,
-                         "source_unit_ids": sorted(units)}
+        best = max(eligible, key=lambda i: candidates[i].f1) if eligible else None
+        scores[stage] = {
+            **(asdict(candidates[best]) if best is not None else
+               {"precision": None, "recall": None, "f1": None}),
+            "reference_index": best, "source_unit_ids": sorted(units)}
+
     # Same-reference recall differences, restricted to references with evidence.
     answerable_refs = [r for r in refs if r.evidence_ids]
     gains = [evidence_score(stages["expanded"], r.evidence_ids).recall
@@ -45,6 +52,12 @@ def evaluate_result(case: EvaluationCase, result) -> dict:
         "answer_reference_index": best_answer,
         "answer_reference_type": refs[best_answer].answer_type,
         "evidence": scores,
+        "evidence_metric_scope": "mapped_source_units_only",
+        "heading_annotations": [
+            {"reference_index": i, "headings": list(ref.heading_evidence)}
+            for i, ref in enumerate(refs) if ref.heading_evidence
+        ],
+        "paragraph_evidence_reference_count": len(eligible),
         "mean_reference_recovery_gain": sum(gains)/len(gains) if gains else None,
         "mean_reference_context_recall_change": sum(retention)/len(retention) if retention else None,
         "metrics": asdict(result.metrics),

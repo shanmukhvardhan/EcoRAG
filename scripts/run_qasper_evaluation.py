@@ -46,12 +46,19 @@ def main():
     audit = {"expected_questions": expected, "mapped_questions": len(cases),
              "issues": issues, "dataset_sha256": sha256(args.dataset),
              "manifest_sha256": sha256(args.manifest)}
-    if args.audit_only or issues:
+    blocking = [i for i in issues if i["status"] != "heading_match"]
+    audit.update({
+        "heading_matches": sum(i["status"] == "heading_match" for i in issues),
+        "blocking_issues": blocking,
+        "evidence_metric_scope": "mapped_source_units_only",
+        "heading_metrics": "not scored; original heading annotations retained",
+    })
+    if args.audit_only or blocking:
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open("x", encoding="utf-8") as f:
             json.dump(audit, f, indent=2, ensure_ascii=False)
         print(json.dumps(audit, indent=2, ensure_ascii=False))
-        if issues:
+        if blocking:
             raise SystemExit(2)
         return
     if len(cases) != expected or not cases:

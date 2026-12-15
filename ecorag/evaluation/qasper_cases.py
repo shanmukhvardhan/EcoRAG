@@ -18,8 +18,8 @@ def answer_reference(answer):
 def prepare_cases(dataset, manifest):
     """Audit gold mappings without models or persisted bundles.
 
-    Return cases only when all selected annotations map unambiguously.
-    Never silently discard unmatched or ambiguous evidence.
+    Return cases with unique source-unit matches or explicit heading matches.
+    Heading matches are recorded separately; other mapping failures block runs.
     """
     cases, issues = [], []
     seen = set()
@@ -34,6 +34,13 @@ def prepare_cases(dataset, manifest):
                 or len(adapted.hierarchy.nodes) != entry["node_count"]
                 or len(adapted.passages.passages) != entry["passage_count"]):
             raise ValueError(f"Manifest mismatch: {paper}")
+        # Match only original explicit section paths, never descendants.
+        heading_counts = {}
+        for section in dataset.get_document(paper)["full_text"]:
+            name = section.get("section_name") or ""
+            path = tuple(part.strip() for part in name.split(":::") if part.strip())
+            if path:
+                heading_counts[path] = heading_counts.get(path, 0) + 1
         mapper = QasperEvidenceMapper(adapted.source_units, adapted.passages.passages)
         questions = {q["question_id"]: q["question"] for q in dataset.get_questions(paper)}
         annotations = {q["question_id"]: q["answers"] for q in dataset.get_gold_annotations(paper)}
@@ -47,10 +54,21 @@ def prepare_cases(dataset, manifest):
                 answer = annotation["answer"]
                 text, kind = answer_reference(answer)
                 ids = set()
+                headings = []
                 if kind != "none":
                     for evidence in answer.get("evidence", []):
                         match = mapper.map_evidence(evidence)
                         if match.status not in {"exact_match", "normalized_match", "float_match"} or len(match.source_unit_ids) != 1 or not match.passage_ids:
+                            path = tuple(part.strip() for part in evidence.split(":::") if part.strip())
+                            if (match.status == "unmatched" and
+                                    heading_counts.get(path) == 1):
+                                headings.append(evidence)
+                                issues.append({"paper_id": paper, "question_id": qid,
+                                               "annotation_id": annotation["annotation_id"],
+                                               "status": "heading_match",
+                                               "evidence_text": evidence,
+                                               "source_unit_ids": []})
+                                continue
                             issues.append({"paper_id": paper, "question_id": qid,
                                            "annotation_id": annotation["annotation_id"],
                                            "status": match.status,
@@ -59,7 +77,7 @@ def prepare_cases(dataset, manifest):
                             valid = False
                         else:
                             ids.update(match.source_unit_ids)
-                refs.append(Reference(text, frozenset(ids), kind))
+                refs.append(Reference(text, frozenset(ids), kind, tuple(headings)))
             if valid:
                 cases.append(EvaluationCase(entry["document_id"], qid, questions[qid], tuple(refs)))
     return cases, issues

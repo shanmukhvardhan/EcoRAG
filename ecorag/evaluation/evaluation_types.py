@@ -6,6 +6,7 @@ class Reference:
     answer: str
     evidence_ids: frozenset[str]
     answer_type: str
+    heading_evidence: tuple[str, ...] = ()
     def __post_init__(self):
         if not isinstance(self.answer, str) or not self.answer.strip():
             raise ValueError("Reference answer required.")
@@ -15,7 +16,11 @@ class Reference:
             not isinstance(x, str) or not x.strip() for x in self.evidence_ids
         ):
             raise ValueError("Evidence IDs must be a frozenset of nonempty strings.")
-        if self.answer_type == "none" and (self.answer != "Unanswerable" or self.evidence_ids):
+        if not isinstance(self.heading_evidence, tuple) or any(
+            not isinstance(x, str) or not x.strip() for x in self.heading_evidence
+        ):
+            raise ValueError("Heading evidence must be a tuple of nonempty strings.")
+        if self.answer_type == "none" and (self.answer != "Unanswerable" or self.evidence_ids or self.heading_evidence):
             raise ValueError("Invalid unanswerable reference.")
 
 @dataclass(frozen=True)

@@ -12,9 +12,12 @@ def aggregate(rows: list[dict]) -> dict:
         return mean(present) if present else None
     return {
         "question_count": len(rows),
+        "evidence_metric_scope": "mapped_source_units_only",
+        "evidence_question_count": sum(r["evidence"]["initial"]["f1"] is not None for r in rows),
+        "questions_with_heading_annotations": sum(bool(r.get("heading_annotations")) for r in rows),
         "answer_f1": mean(r["answer_f1"] for r in rows),
         "generation_failure_count": sum(r["generation_failure"] for r in rows),
-        "evidence": {stage: {metric: mean(r["evidence"][stage][metric] for r in rows)
+        "evidence": {stage: {metric: optional_mean(r["evidence"][stage][metric] for r in rows)
                              for metric in ("precision", "recall", "f1")}
                      for stage in ("initial", "expanded", "final", "cited")},
         "mean_reference_recovery_gain": optional_mean(r["mean_reference_recovery_gain"] for r in rows),

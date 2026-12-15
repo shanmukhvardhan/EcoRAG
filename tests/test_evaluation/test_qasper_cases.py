@@ -16,8 +16,11 @@ def test_missing_answer():
     with pytest.raises(ValueError):
         answer_reference({"unanswerable": False})
 
-@pytest.mark.parametrize("gold,expected_issues", [("Evidence.", 0), ("Missing.", 1)])
-def test_prepare_cases(gold, expected_issues):
+@pytest.mark.parametrize("gold,expected_issues,valid", [
+    ("Evidence.", 0, True), ("Missing.", 1, False),
+    ("Methods", 1, True), ("Methods ::: Unknown", 1, False),
+])
+def test_prepare_cases(gold, expected_issues, valid):
     record = {"document_id": "paper", "title": "Title", "abstract": "Abstract text.",
               "full_text": [{"section_name": "Methods", "paragraphs": ["Evidence."]}],
               "figures_and_tables": []}
@@ -36,6 +39,10 @@ def test_prepare_cases(gold, expected_issues):
         "passage_count": len(adapted.passages.passages), "question_ids": ["Q"]}]}
     cases, issues = prepare_cases(Dataset(), manifest)
     assert len(issues) == expected_issues
-    assert len(cases) == 1 - expected_issues
-    if cases:
+    assert len(cases) == int(valid)
+    if gold == "Evidence.":
         assert cases[0].references[0].evidence_ids == frozenset({"qasper:paper:section:0:paragraph:0"})
+    elif gold == "Methods":
+        assert issues[0]["status"] == "heading_match"
+        assert cases[0].references[0].heading_evidence == ("Methods",)
+        assert not cases[0].references[0].evidence_ids
