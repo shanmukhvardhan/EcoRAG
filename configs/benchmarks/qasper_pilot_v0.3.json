@@ -1,0 +1,54 @@
+{
+  "dataset": "QASPER",
+  "version": "0.3",
+  "split": "validation",
+  "purpose": "engineering_pilot",
+  "passage_max_chars": 600,
+  "documents": [
+    {
+      "category": "short",
+      "paper_id": "1909.09534",
+      "document_id": "qasper:1909.09534",
+      "content_hash": "0613511c0f38a365617d7a414829d522bb19832530d4ef7ec65edd92feaed4ca",
+      "title": "Creative GANs for generating poems, lyrics, and metaphors",
+      "paragraph_count": 7,
+      "node_count": 14,
+      "passage_count": 19,
+      "question_ids": [
+        "f20a389ace2267aa61eddcc235535452ccdae0e6",
+        "6411622cc8b2fbedbfa468859d453596d3bd2f03",
+        "fc77d70c305fa80447b191248aba93da63ac3704"
+      ]
+    },
+    {
+      "category": "medium",
+      "paper_id": "1909.09067",
+      "document_id": "qasper:1909.09067",
+      "content_hash": "590be33869287ec6898abd65226d304ada7c5100847ef8c38e8c64a1a7f5a3ab",
+      "title": "A Corpus for Automatic Readability Assessment and Text Simplification of German",
+      "paragraph_count": 43,
+      "node_count": 59,
+      "passage_count": 58,
+      "question_ids": [
+        "9eabb54c2408dac24f00f92cf1061258c7ea2e1a",
+        "3d013f15796ae7fed5272183a166c45f16e24e39"
+      ]
+    },
+    {
+      "category": "long",
+      "paper_id": "2002.12612",
+      "document_id": "qasper:2002.12612",
+      "content_hash": "41e077a6bbbe0065121fd27ab171cb8a0719e94333236175edfab52e523988d9",
+      "title": "A multi-layer approach to disinformation detection on Twitter",
+      "paragraph_count": 70,
+      "node_count": 101,
+      "passage_count": 109,
+      "question_ids": [
+        "dd20d93166c14f1e57644cd7fa7b5e5738025cd0",
+        "dc2a2c177cd5df6da5d03e6e74262bf424850ec9",
+        "ae90c5567746fe25af2fcea0cc5f355751e05c71",
+        "d7644c674887ca9708eb12107acd964ae53b216d"
+      ]
+    }
+  ]
+}
