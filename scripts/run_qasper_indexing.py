@@ -200,6 +200,45 @@ def main():
                 )
 
         elapsed = time.perf_counter() - started
+        metrics = {
+            "paper_id": paper_id,
+            "document_id": restored.document_id,
+            "category": item["category"],
+            "elapsed_seconds": round(elapsed, 2),
+            "node_count": result.node_count,
+            "passage_count": result.passage_count,
+            "embedding_count": result.embedding_count,
+            "source_unit_count": len(result.source_units),
+            "enriched_node_count": len(
+                result.enrichment.enriched_node_ids
+            ),
+            "llm_call_count": (
+                result.enrichment.llm_call_count
+            ),
+            "retry_count": (
+                result.enrichment.retry_count
+            ),
+            "indexing_status": "success",
+        }
+
+        metrics_path = (
+            output_root / f"{paper_id}_metrics.json"
+        )
+
+        metrics_path.write_text(
+            json.dumps(metrics, indent=2),
+            encoding="utf-8",
+        )
+
+        print(
+            "LLM calls:",
+            metrics["llm_call_count"],
+        )
+
+        print(
+            "Retries:",
+            metrics["retry_count"],
+        )
 
         print("\nINDEXING SUCCESSFUL")
         print("Document:", restored.document_id)
