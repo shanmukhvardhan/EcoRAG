@@ -1,4 +1,3 @@
-
 """End-to-end online question answering for EcoRAG."""
 
 from time import perf_counter
@@ -124,11 +123,11 @@ class EcoRAGPipeline:
 
         timings = {}
 
-        def timed(name, operation, *args):
+        def timed(name, operation, *args, **kwargs):
 
             start = perf_counter()
 
-            result = operation(*args)
+            result = operation(*args, **kwargs)
 
             timings[name] = perf_counter() - start
 
@@ -172,6 +171,7 @@ class EcoRAGPipeline:
             self.context_builder.build,
             expansion.passages,
             expansion.final_coverage,
+            recovered_passage_ids=expansion.recovered_passage_ids,
         )
 
         final_passages = [

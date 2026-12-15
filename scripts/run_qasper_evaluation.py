@@ -18,6 +18,7 @@ from ecorag.online.retrieval_types import RetrievalConfig
 from ecorag.online.adaptive_threshold import ThresholdConfig, ThresholdPolicy
 from ecorag.online.expansion_types import ExpansionConfig
 from ecorag.online.context_types import ContextConfig
+from ecorag.online.requirement_types import DecompositionConfig
 from scripts.run_real_document_qa import (
     verify_model_digests, LLM_MODEL, LLM_REVISION, EMBEDDING_MODEL, EMBEDDING_REVISION,
 )
@@ -76,6 +77,7 @@ def main():
     expansion = ExpansionConfig(max_rounds=2, branches_per_requirement=2,
                                 max_node_evaluations=100, max_new_passages=6, max_context_chars=6000)
     context = ContextConfig(max_passages=6, max_context_chars=4000)
+    decomposition = DecompositionConfig(max_requirements=3)
     pipelines, bundles = {}, {}
     for entry in manifest["documents"]:
         path = Path(args.bundles) / entry["paper_id"]
@@ -90,7 +92,8 @@ def main():
             raise ValueError(f"Bundle counts mismatch: {path}")
         validate_embedding_compatibility(bundle.index.get_embedding_config(doc.document_id), embedding.config)
         pipelines[doc.document_id] = EcoRAGPipeline(bundle.index, embedding, llm,
-            retrieval_config=retrieval, expansion_config=expansion, context_config=context)
+            retrieval_config=retrieval, expansion_config=expansion, context_config=context,
+            decomposition_config=decomposition)
         bundles[doc.document_id] = {name: sha256(path / name) for name in ("index.json", "source_text.json")}
     class Runtime:
         def run(self, document_id, question):
@@ -101,7 +104,7 @@ def main():
                    "llm_model": LLM_MODEL, "llm_revision": LLM_REVISION, "json_mode": True,
                    "embedding_config": asdict(embedding.config),
                    "configuration": {"retrieval": asdict(retrieval), "expansion": asdict(expansion),
-                                     "context": asdict(context)}})
+                                     "context": asdict(context), "decomposition": asdict(decomposition)}})
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)

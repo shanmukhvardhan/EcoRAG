@@ -4,6 +4,7 @@ from ecorag.evaluation.answer_metrics import answer_f1
 from ecorag.evaluation.evidence_metrics import evidence_score, retrieved_units, source_units
 from ecorag.evaluation.evaluation_types import EvaluationCase
 from dataclasses import asdict
+from ecorag.online.pipeline_types import QAResult
 
 def evaluate_result(case: EvaluationCase, result) -> dict:
     if result.document_id != case.document_id or result.question != case.question.strip():
@@ -62,6 +63,19 @@ def evaluate_result(case: EvaluationCase, result) -> dict:
         "mean_reference_context_recall_change": sum(retention)/len(retention) if retention else None,
         "metrics": asdict(result.metrics),
         "total_similarity_evaluations": result.metrics.total_similarity_evaluations,
+        "diagnostics": {
+            "decomposition": asdict(result.decomposition),
+            "initial_coverage": asdict(result.initial_coverage),
+            "expanded_coverage": asdict(result.expansion.final_coverage),
+            "final_coverage": asdict(result.final_coverage),
+            "initial_passages": [asdict(x) for x in result.initial_retrieval.passages],
+            "expanded_passages": [asdict(x) for x in result.expansion.passages],
+            "final_passages": [asdict(x) for x in result.final_context.passages],
+            "recovered_passage_ids": result.expansion.recovered_passage_ids,
+            "omitted_passage_ids": result.final_context.omitted_passage_ids,
+            "expansion_stop_reason": result.expansion.stop_reason.value,
+            "answer": asdict(result.answer),
+        } if isinstance(result, QAResult) else None,
         "coverage_fallbacks": {"initial": result.initial_coverage.used_fallback,
                               "expanded": result.expansion.final_coverage.used_fallback,
                               "final": result.final_coverage.used_fallback},

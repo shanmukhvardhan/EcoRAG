@@ -1,4 +1,3 @@
-
 import pytest
 
 from dataclasses import replace
@@ -365,3 +364,12 @@ def test_invalid_config(parameters):
     with pytest.raises(ValueError):
 
         ContextConfig(**parameters)
+
+
+def test_recovered_evidence_reserved_when_unresolved(evidence, coverage):
+    revised = replace(coverage, assessments=tuple(
+        replace(a, status=SupportStatus.UNCERTAIN, supporting_passage_ids=())
+        for a in coverage.assessments))
+    result = ContextBuilder(ContextConfig(max_passages=2)).build(
+        evidence, revised, recovered_passage_ids=("P3",))
+    assert result.selected_passage_ids == ("P3", "P1")

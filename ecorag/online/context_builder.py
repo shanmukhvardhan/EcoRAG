@@ -1,4 +1,3 @@
-
 """Select original evidence for final answer generation."""
 
 import json
@@ -52,6 +51,8 @@ class ContextBuilder:
         self,
         passages: Sequence[RetrievedPassage],
         coverage: CoverageResult,
+        *,
+        recovered_passage_ids: Sequence[str] = (),
     ) -> ContextResult:
 
         passages = list(passages)
@@ -215,6 +216,15 @@ class ContextBuilder:
                         identifiers[position]
                     )
 
+        # Reserve one recovered passage if an unrepresented requirement
+        # remains. Do not displace already selected support.
+        if unresolved:
+            for passage_id in recovered_passage_ids:
+                if passage_id not in by_id:
+                    raise ValueError("Unknown recovered passage ID.")
+                if passage_id not in selected_ids and try_add(passage_id):
+                    break
+
         # Stage 5: fill spare capacity using
         # stable retrieval order.
         for item in passages:
@@ -233,100 +243,6 @@ class ContextBuilder:
         evidence_text = serialize_evidence(
             selected
         )
-
-        return ContextResult(
-            passages=selected,
-            selected_passage_ids=tuple(
-                item.passage.passage_id
-                for item in selected
-            ),
-            omitted_passage_ids=omitted,
-            context_chars=len(evidence_text),
-            evidence_text=evidence_text,
-        )
-
-
-        def try_add(passage_id: str) -> bool:
-
-            if passage_id in selected_ids:
-                return True
-
-            if len(selected) >= self.config.max_passages:
-                return False
-
-            item = by_id[passage_id]
-
-            candidate = selected + [item]
-
-            serialized = serialize_evidence(candidate)
-
-            if (
-                len(serialized)
-                > self.config.max_context_chars
-            ):
-                return False
-
-            selected.append(item)
-
-            selected_ids.add(passage_id)
-
-            return True
-
-        # Preserve complete evidence groups associated
-        # with supported requirements wherever possible.
-        for assessment in coverage.assessments:
-
-            if assessment.status != SupportStatus.SUPPORTED:
-                continue
-
-            missing_ids = [
-                passage_id
-                for passage_id in (
-                    assessment.supporting_passage_ids
-                )
-                if passage_id not in selected_ids
-            ]
-
-            group = [
-                by_id[passage_id]
-                for passage_id in missing_ids
-            ]
-
-            candidate = selected + group
-
-            if (
-                len(candidate) <= self.config.max_passages
-                and len(serialize_evidence(candidate))
-                <= self.config.max_context_chars
-            ):
-                for passage_id in missing_ids:
-                    try_add(passage_id)
-
-        # Preserve relevant partial or ambiguous evidence.
-        for assessment in coverage.assessments:
-
-            if assessment.status == SupportStatus.SUPPORTED:
-                continue
-
-            for passage_id in (
-                assessment.supporting_passage_ids
-            ):
-                try_add(passage_id)
-
-        # Fill remaining capacity in stable retrieval order.
-        # Do not directly compare scores from different
-        # requirement-focused queries.
-        for item in passages:
-
-            try_add(item.passage.passage_id)
-
-        omitted = tuple(
-            item.passage.passage_id
-            for item in passages
-            if item.passage.passage_id not in selected_ids
-        )
-
-        evidence_text = serialize_evidence(selected)
 
         return ContextResult(
             passages=selected,
