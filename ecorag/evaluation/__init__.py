@@ -1,0 +1,1 @@
+"""CPU-only evaluation utilities; gold labels are not runtime inputs."""

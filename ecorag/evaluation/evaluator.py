@@ -1,0 +1,55 @@
+"""Evaluate QAResult after inference; never pass references to the pipeline."""
+from ecorag.online.answer_types import AnswerStatus
+from ecorag.evaluation.answer_metrics import answer_f1
+from ecorag.evaluation.evidence_metrics import evidence_score, retrieved_units, source_units
+from ecorag.evaluation.evaluation_types import EvaluationCase
+from dataclasses import asdict
+
+def evaluate_result(case: EvaluationCase, result) -> dict:
+    if result.document_id != case.document_id or result.question != case.question.strip():
+        raise ValueError("Result does not match evaluation case.")
+    status = result.answer.status
+    failed = status == AnswerStatus.GENERATION_FAILED or (
+        status == AnswerStatus.INSUFFICIENT_EVIDENCE and result.final_coverage.used_fallback
+    )
+    prediction = "" if failed else (
+        "Unanswerable" if status == AnswerStatus.INSUFFICIENT_EVIDENCE
+        else " ".join(claim.text for claim in result.answer.claims)
+    )
+    refs = case.references
+    best_answer = max(range(len(refs)), key=lambda i: answer_f1(prediction, refs[i].answer))
+    stages = {
+        "initial": retrieved_units(result.initial_retrieval.passages),
+        "expanded": retrieved_units(result.expansion.passages),
+        "final": retrieved_units(result.final_context.passages),
+        "cited": source_units(span for citation in result.answer.citations
+                              for span in citation.source_spans),
+    }
+    scores = {}
+    for stage, units in stages.items():
+        candidates = [evidence_score(units, ref.evidence_ids) for ref in refs]
+        best = max(range(len(refs)), key=lambda i: candidates[i].f1)
+        scores[stage] = {**asdict(candidates[best]), "reference_index": best,
+                         "source_unit_ids": sorted(units)}
+    # Same-reference recall differences, restricted to references with evidence.
+    answerable_refs = [r for r in refs if r.evidence_ids]
+    gains = [evidence_score(stages["expanded"], r.evidence_ids).recall
+             - evidence_score(stages["initial"], r.evidence_ids).recall for r in answerable_refs]
+    retention = [evidence_score(stages["final"], r.evidence_ids).recall
+                 - evidence_score(stages["expanded"], r.evidence_ids).recall for r in answerable_refs]
+    return {
+        "document_id": case.document_id, "question_id": case.question_id,
+        "question": case.question, "prediction": prediction,
+        "answer_status": status.value, "generation_failure": failed,
+        "answer_f1": 0.0 if failed else answer_f1(prediction, refs[best_answer].answer),
+        "answer_reference_index": best_answer,
+        "answer_reference_type": refs[best_answer].answer_type,
+        "evidence": scores,
+        "mean_reference_recovery_gain": sum(gains)/len(gains) if gains else None,
+        "mean_reference_context_recall_change": sum(retention)/len(retention) if retention else None,
+        "metrics": asdict(result.metrics),
+        "total_similarity_evaluations": result.metrics.total_similarity_evaluations,
+        "coverage_fallbacks": {"initial": result.initial_coverage.used_fallback,
+                              "expanded": result.expansion.final_coverage.used_fallback,
+                              "final": result.final_coverage.used_fallback},
+    }
