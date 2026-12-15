@@ -7,11 +7,16 @@ Features:
 - Robust JSON parsing for technical and mathematical text.
 - Controlled retry for malformed LLM responses.
 - Enrichment progress reporting.
+- Configurable prompt character budgeting.
+- Bounded leaf evidence batching.
+- Multi-stage parent semantic aggregation.
+- Aggregation termination safeguards.
 - No fabricated fallback summaries.
 """
 
 from copy import deepcopy
 from dataclasses import dataclass
+from types import SimpleNamespace
 import json
 import re
 
@@ -24,6 +29,12 @@ from ecorag.core.schemas import (
 from ecorag.core.validation import validate_hierarchy
 
 from ecorag.models.llm_client import TextGenerator
+
+from ecorag.offline.prompt_budget import (
+    DEFAULT_PROMPT_CHAR_BUDGET,
+    partition_by_prompt_budget,
+    split_source_text,
+)
 
 
 @dataclass(frozen=True)
@@ -43,7 +54,6 @@ class SemanticEnrichmentResult:
     @property
     def enriched_count(self) -> int:
         return len(self.enriched_node_ids)
-
 
 
 def _repair_invalid_json_backslashes(text: str) -> str:
@@ -93,7 +103,9 @@ def _repair_invalid_json_backslashes(text: str) -> str:
 
         following = text[index + 1]
 
-        if following in {'"', "\\", "/", "b", "f", "n", "r", "t"}:
+        if following in {
+            '"', "\\", "/", "b", "f", "n", "r", "t"
+        }:
             result.append(text[index:index + 2])
             index += 2
             continue
@@ -116,7 +128,6 @@ def _repair_invalid_json_backslashes(text: str) -> str:
         index += 1
 
     return "".join(result)
-
 
 
 def _extract_json(response: str) -> dict:
@@ -153,9 +164,7 @@ def _extract_json(response: str) -> dict:
             "LLM response does not contain a JSON object."
         )
 
-    candidates = [
-        cleaned,
-    ]
+    candidates = [cleaned]
 
     extracted = cleaned[start:end + 1]
 
@@ -394,6 +403,8 @@ class SemanticEnricher:
         max_tokens: int = 1200,
         max_retries: int = 1,
         progress_interval: int = 10,
+        prompt_char_budget: int = DEFAULT_PROMPT_CHAR_BUDGET,
+        max_aggregation_rounds: int = 16,
     ):
         if llm is None:
             raise ValueError("An LLM is required.")
@@ -416,10 +427,29 @@ class SemanticEnricher:
                 "progress_interval must be positive."
             )
 
+        if (
+            type(prompt_char_budget) is not int
+            or prompt_char_budget <= 0
+        ):
+            raise ValueError(
+                "prompt_char_budget must be positive."
+            )
+
+        if (
+            type(max_aggregation_rounds) is not int
+            or max_aggregation_rounds <= 0
+        ):
+            raise ValueError(
+                "max_aggregation_rounds must be positive."
+            )
+
         self.llm = llm
         self.max_tokens = max_tokens
         self.max_retries = max_retries
         self.progress_interval = progress_interval
+
+        self.prompt_char_budget = prompt_char_budget
+        self.max_aggregation_rounds = max_aggregation_rounds
 
         self._llm_call_count = 0
         self._retry_count = 0
@@ -429,11 +459,24 @@ class SemanticEnricher:
         prompt: str,
         node_id: str,
     ) -> tuple[str, list[str]]:
-        """Generate, parse, validate and retry one node."""
+        """Generate, parse, validate and retry one bounded task."""
 
         current_prompt = prompt
 
         for attempt in range(self.max_retries + 1):
+
+            # Enforce the budget before every model call.
+            if len(current_prompt) > self.prompt_char_budget:
+
+                if attempt == 0:
+                    raise ValueError(
+                        f"Prompt budget exceeded for node "
+                        f"{node_id}."
+                    )
+
+                # The correction prompt may be too large.
+                # Retry the original bounded task instead.
+                current_prompt = prompt
 
             self._llm_call_count += 1
 
@@ -472,6 +515,243 @@ class SemanticEnricher:
 
         raise RuntimeError(
             f"Unexpected enrichment failure for node {node_id}."
+        )
+
+    def _aggregate_bounded(
+        self,
+        node,
+        children,
+    ) -> tuple[str, list[str]]:
+        """Aggregate child summaries using bounded prompts.
+
+        Small inputs retain the original single-call behavior.
+
+        Large inputs are partitioned into ordered groups,
+        summarized independently and reduced until the final
+        aggregation prompt fits within the configured budget.
+
+        Intermediate results are temporary objects and are
+        never inserted into the document hierarchy.
+        """
+
+        current = list(children)
+
+        if not current:
+            raise ValueError(
+                f"No child information available for "
+                f"node {node.node_id}."
+            )
+
+        for round_index in range(
+            self.max_aggregation_rounds
+        ):
+
+            prompt = _parent_prompt(
+                node,
+                current,
+            )
+
+            # The current aggregation fits the budget.
+            if len(prompt) <= self.prompt_char_budget:
+                return self._generate_enrichment(
+                    prompt,
+                    node.node_id,
+                )
+
+            # Partition child information without dropping items.
+            batches = partition_by_prompt_budget(
+                current,
+                lambda batch: _parent_prompt(
+                    node,
+                    batch,
+                ),
+                self.prompt_char_budget,
+            )
+
+            reduced = []
+
+            for batch_index, batch in enumerate(batches):
+
+                summary, key_points = (
+                    self._generate_enrichment(
+                        _parent_prompt(
+                            node,
+                            batch,
+                        ),
+                        node.node_id,
+                    )
+                )
+
+                reduced.append(
+                    SimpleNamespace(
+                        local_title=(
+                            f"Aggregation round "
+                            f"{round_index + 1}, "
+                            f"group {batch_index + 1}"
+                        ),
+                        summary=summary,
+                        key_points=key_points,
+                    )
+                )
+
+            old_size = len(
+                _parent_prompt(
+                    node,
+                    current,
+                )
+            )
+
+            new_size = len(
+                _parent_prompt(
+                    node,
+                    reduced,
+                )
+            )
+
+            # Stop explicitly if aggregation makes no progress.
+            if (
+                len(reduced) >= len(current)
+                and new_size >= old_size
+            ):
+                raise ValueError(
+                    "Semantic aggregation cannot "
+                    f"reduce node {node.node_id} "
+                    "within the prompt budget."
+                )
+
+            current = reduced
+
+        # Allow the final reduction round to succeed if its
+        # resulting aggregation prompt now fits the budget.
+        final_prompt = _parent_prompt(
+            node,
+            current,
+        )
+
+        if len(final_prompt) <= self.prompt_char_budget:
+            return self._generate_enrichment(
+                final_prompt,
+                node.node_id,
+            )
+
+        raise ValueError(
+            "Maximum semantic aggregation rounds "
+            f"exceeded for node {node.node_id}."
+        )
+
+    def _enrich_leaf_bounded(
+        self,
+        node,
+        passages,
+    ) -> tuple[str, list[str]]:
+        """Enrich original evidence using bounded source batches.
+
+        Original passages and their source spans remain unchanged.
+        Only temporary model-input fragments are created.
+        """
+
+        prompt = _leaf_prompt(
+            node,
+            passages,
+        )
+
+        # Preserve the original behavior for small leaves.
+        if len(prompt) <= self.prompt_char_budget:
+            return self._generate_enrichment(
+                prompt,
+                node.node_id,
+            )
+
+        # Calculate how much space remains after the prompt
+        # instructions, section title and title path.
+        overhead = len(
+            _leaf_prompt(
+                node,
+                [],
+            )
+        )
+
+        available = (
+            self.prompt_char_budget - overhead
+        )
+
+        if available <= 0:
+            raise ValueError(
+                f"Leaf prompt overhead exceeds budget "
+                f"for node {node.node_id}."
+            )
+
+        fragments = []
+
+        # Split only temporary prompt input, not stored passages.
+        for passage in passages:
+
+            for fragment in split_source_text(
+                passage.original_text,
+                available,
+            ):
+                fragments.append(
+                    SimpleNamespace(
+                        original_text=fragment,
+                    )
+                )
+
+        if not fragments:
+            raise ValueError(
+                f"No source fragments available for "
+                f"node {node.node_id}."
+            )
+
+        # Build batches using the complete rendered prompt length.
+        batches = partition_by_prompt_budget(
+            fragments,
+            lambda batch: _leaf_prompt(
+                node,
+                batch,
+            ),
+            self.prompt_char_budget,
+        )
+
+        partial_results = []
+
+        for batch_index, batch in enumerate(batches):
+
+            summary, key_points = (
+                self._generate_enrichment(
+                    _leaf_prompt(
+                        node,
+                        batch,
+                    ),
+                    node.node_id,
+                )
+            )
+
+            partial_results.append(
+                SimpleNamespace(
+                    local_title=(
+                        f"Evidence batch {batch_index + 1}"
+                    ),
+                    summary=summary,
+                    key_points=key_points,
+                )
+            )
+
+        # Combine the partial evidence summaries.
+        return self._aggregate_bounded(
+            node,
+            partial_results,
+        )
+
+    def _enrich_parent_bounded(
+        self,
+        node,
+        children,
+    ) -> tuple[str, list[str]]:
+        """Enrich an internal hierarchy node."""
+
+        return self._aggregate_bounded(
+            node,
+            children,
         )
 
     def enrich(
@@ -596,15 +876,10 @@ class SemanticEnricher:
             # Leaf enrichment uses original evidence.
             if owned_passages:
 
-                prompt = _leaf_prompt(
-                    node,
-                    owned_passages,
-                )
-
                 summary, key_points = (
-                    self._generate_enrichment(
-                        prompt,
-                        node_id,
+                    self._enrich_leaf_bounded(
+                        node,
+                        owned_passages,
                     )
                 )
 
@@ -625,15 +900,10 @@ class SemanticEnricher:
 
                 if enriched_children:
 
-                    prompt = _parent_prompt(
-                        node,
-                        enriched_children,
-                    )
-
                     summary, key_points = (
-                        self._generate_enrichment(
-                            prompt,
-                            node_id,
+                        self._enrich_parent_bounded(
+                            node,
+                            enriched_children,
                         )
                     )
 
