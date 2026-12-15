@@ -45,6 +45,10 @@ from ecorag.online.answer_generator import (
 
 from ecorag.online.independent_answer_generator import IndependentAnswerGenerator
 
+from ecorag.online.gap_aware_retrieval import (
+    OriginalQuestionDecomposer, GapAwareCoverageAssessor, ComplementaryContextBuilder,
+)
+
 from ecorag.online.pipeline_types import (
     PipelineMetrics,
     QAResult,
@@ -66,11 +70,16 @@ class EcoRAGPipeline:
         context_config: ContextConfig | None = None,
         answer_config: AnswerConfig | None = None,
         independent_answer_generator: IndependentAnswerGenerator | None = None,
+        retrieval_mode: str = "original",
     ) -> None:
 
+        if retrieval_mode not in ("original", "gap-aware", "gap-complementary"):
+            raise ValueError("Unknown retrieval mode.")
+        self.retrieval_mode = retrieval_mode
+        refined = retrieval_mode != "original"
         self.index = index
 
-        self.decomposer = RequirementDecomposer(
+        self.decomposer = (OriginalQuestionDecomposer if refined else RequirementDecomposer)(
             llm,
             decomposition_config,
         )
@@ -81,7 +90,7 @@ class EcoRAGPipeline:
             retrieval_config,
         )
 
-        self.assessor = EvidenceCoverageAssessor(
+        self.assessor = (GapAwareCoverageAssessor if refined else EvidenceCoverageAssessor)(
             llm,
             coverage_config,
         )
@@ -91,11 +100,11 @@ class EcoRAGPipeline:
             embedding_model,
             self.assessor,
             expansion_config,
+            gap_aware=refined,
         )
 
-        self.context_builder = ContextBuilder(
-            context_config
-        )
+        self.context_builder = (ComplementaryContextBuilder(embedding_model, context_config)
+                                if retrieval_mode == "gap-complementary" else ContextBuilder(context_config))
 
         self.answer_generator = independent_answer_generator or GroundedAnswerGenerator(
             llm,
@@ -169,12 +178,19 @@ class EcoRAGPipeline:
             initial_coverage,
         )
 
+        context_kwargs = {"recovered_passage_ids": expansion.recovered_passage_ids}
+        if self.retrieval_mode == "gap-complementary":
+            context_kwargs.update(
+                question=question, query_embedding=initial_retrieval.query_embedding,
+                additional_queries=tuple(query for round_info in expansion.rounds
+                                         for query in round_info.focused_queries.values()),
+            )
         final_context = timed(
             "context_selection",
             self.context_builder.build,
             expansion.passages,
             expansion.final_coverage,
-            recovered_passage_ids=expansion.recovered_passage_ids,
+            **context_kwargs,
         )
 
         final_passages = [
@@ -216,7 +232,7 @@ class EcoRAGPipeline:
             ),
 
             embedding_calls=(
-                1 + expansion.embedding_calls
+                1 + expansion.embedding_calls + getattr(final_context, "embedding_calls", 0)
             ),
 
             llm_calls=(
@@ -227,6 +243,8 @@ class EcoRAGPipeline:
                 + answer.attempts
             ),
 
+            context_similarity_evaluations=getattr(final_context, "similarity_evaluations", 0),
+            context_embedding_calls=getattr(final_context, "embedding_calls", 0),
             initial_passage_count=len(
                 initial_retrieval.passages
             ),

@@ -75,6 +75,7 @@ def evaluate_result(case: EvaluationCase, result) -> dict:
             "recovered_passage_ids": result.expansion.recovered_passage_ids,
             "omitted_passage_ids": result.final_context.omitted_passage_ids,
             "expansion_stop_reason": result.expansion.stop_reason.value,
+            "expansion_rounds": [asdict(r) for r in result.expansion.rounds],
             "answer": asdict(result.answer),
         } if isinstance(result, QAResult) else None,
         "coverage_fallbacks": {"initial": result.initial_coverage.used_fallback,

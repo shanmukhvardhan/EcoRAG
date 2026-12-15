@@ -38,6 +38,7 @@ def main():
     parser.add_argument("--server", default="http://127.0.0.1:11434")
     parser.add_argument("--audit-only", action="store_true")
     parser.add_argument("--answer-mode", choices=("gated", "independent"), default="gated")
+    parser.add_argument("--retrieval-mode", choices=("original", "gap-aware", "gap-complementary"), default="original")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     output = Path(args.output)
@@ -100,7 +101,8 @@ def main():
         validate_embedding_compatibility(bundle.index.get_embedding_config(doc.document_id), embedding.config)
         pipelines[doc.document_id] = EcoRAGPipeline(bundle.index, embedding, llm,
             retrieval_config=retrieval, expansion_config=expansion, context_config=context,
-            decomposition_config=decomposition, independent_answer_generator=independent)
+            decomposition_config=decomposition, independent_answer_generator=independent,
+            retrieval_mode=args.retrieval_mode)
         bundles[doc.document_id] = {name: sha256(path / name) for name in ("index.json", "source_text.json")}
     class Runtime:
         def run(self, document_id, question):
@@ -108,7 +110,7 @@ def main():
             return pipelines[document_id].run(document_id, question)
     report = run_benchmark(cases, Runtime(), llm=llm)
     report.update({"method": "ecorag_adaptive" if independent is None else "ecorag_adaptive_independent",
-                   "answer_mode": args.answer_mode, "audit": audit, "bundles": bundles,
+                   "answer_mode": args.answer_mode, "retrieval_mode": args.retrieval_mode, "audit": audit, "bundles": bundles,
                    "llm_model": LLM_MODEL, "llm_revision": LLM_REVISION, "json_mode": True,
                    "embedding_config": asdict(embedding.config),
                    "configuration": {"retrieval": asdict(retrieval), "expansion": asdict(expansion),

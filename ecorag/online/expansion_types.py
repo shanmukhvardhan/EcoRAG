@@ -103,6 +103,8 @@ class ExpansionRound:
 
     similarity_evaluations: int = 0
 
+    focused_queries: dict[str, str] = field(default_factory=dict)
+
 
 @dataclass
 class ExpansionResult:

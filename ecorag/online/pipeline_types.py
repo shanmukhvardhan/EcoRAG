@@ -49,12 +49,17 @@ class PipelineMetrics:
 
     final_estimated_coverage: float = 0.0
 
+    context_similarity_evaluations: int = 0
+
+    context_embedding_calls: int = 0
+
     @property
     def total_similarity_evaluations(self) -> int:
 
         return (
             self.initial_similarity_evaluations
             + self.expansion_similarity_evaluations
+            + self.context_similarity_evaluations
         )
 
 

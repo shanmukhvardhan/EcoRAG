@@ -1,4 +1,3 @@
-
 """Bounded requirement-conditioned cross-section evidence recovery."""
 
 from ecorag.core.interfaces import (
@@ -45,6 +44,8 @@ class AdaptiveExpander:
         embedding_model: EmbeddingModel,
         coverage_assessor: EvidenceCoverageAssessor,
         config: ExpansionConfig | None = None,
+        *,
+        gap_aware: bool = False,
     ) -> None:
 
         self.index = index
@@ -56,6 +57,7 @@ class AdaptiveExpander:
         self.config = config or ExpansionConfig()
 
         self.ranker = BranchRanker(index)
+        self.gap_aware = gap_aware
 
     def _initial_candidates(
         self,
@@ -410,6 +412,16 @@ class AdaptiveExpander:
                 )
 
                 focused_query = requirement.focused_query
+                if self.gap_aware:
+                    assessment = next(a for a in result.final_coverage.assessments
+                                      if a.requirement_id == requirement.requirement_id)
+                    focused_query = getattr(assessment, "recovery_query", "") or focused_query
+                    round_info.focused_queries[requirement.requirement_id] = focused_query
+                    # Prefer candidates with high already-computed original-query relevance
+                    # if the remaining ranking budget cannot score the entire frontier.
+                    original_scores = {nid: score for trace in retrieval.traces
+                                       for nid, score in trace.candidate_scores.items()}
+                    eligible.sort(key=lambda nid: -original_scores.get(nid, 0.0))
 
                 if focused_query not in query_cache:
 
@@ -549,11 +561,10 @@ class AdaptiveExpander:
                         evaluations
                     )
 
-                    candidates = list(
-                        dict.fromkeys(
-                            candidates + deferred
-                        )
-                    )
+                    candidates = list(dict.fromkeys(candidates + deferred))
+                    if self.gap_aware and branch.node_id in deferred:
+                        # A budget-limited internal branch is not fully searched.
+                        attempted.discard((requirement.requirement_id, branch.node_id))
 
                     remaining_passages = (
 
@@ -643,16 +654,21 @@ class AdaptiveExpander:
                 return result
 
             if not round_info.new_passage_ids:
-
-                result.stop_reason = (
-
-                    StopReason.CONTEXT_BUDGET
-
-                    if context_blocked
-
-                    else StopReason.NO_PROGRESS
+                # In the experimental mode, a dead end does not prove that the
+                # remaining frontier has no evidence. Continue only within the
+                # existing round/node/passage/character budgets.
+                can_continue = (
+                    self.gap_aware and not context_blocked
+                    and round_number < self.config.max_rounds
+                    and round_info.similarity_evaluations > 0
+                    and any((r.requirement_id, nid) not in attempted
+                            for r in result.final_coverage.unresolved_requirements
+                            for nid in candidates)
                 )
-
+                if can_continue:
+                    continue
+                result.stop_reason = (StopReason.CONTEXT_BUDGET if context_blocked
+                                      else StopReason.NO_PROGRESS)
                 return result
 
             remaining_candidates = any(
