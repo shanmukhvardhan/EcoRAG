@@ -224,3 +224,229 @@ def test_complete_benchmark_pipeline(record):
         )
 
         assert bool(passages) == node.is_leaf
+from ecorag.storage.index_bundle import (
+    save_index_bundle,
+    load_index_bundle,
+    IndexBundleError,
+)
+
+from ecorag.storage.index_bundle import IndexBundleError, load_index_bundle
+from ecorag.storage.source_text_json import (
+    benchmark_source_text_to_dict,
+    source_text_from_dict,
+    SourceTextSerializationError,
+)
+
+
+@pytest.fixture
+def benchmark_result(record):
+    return BenchmarkOfflinePipeline(
+        FakeLLM(),
+        FakeEmbeddingModel(),
+    ).process_document(record)
+
+
+@pytest.fixture
+def benchmark_bundle(
+    benchmark_result,
+    tmp_path,
+):
+    output = tmp_path / "benchmark_bundle"
+
+    bundle = save_index_bundle(
+        index=benchmark_result.index,
+        document_id=(
+            benchmark_result.document.document_id
+        ),
+        source_units=benchmark_result.source_units,
+        output_directory=output,
+    )
+
+    return output, bundle
+
+
+def test_benchmark_bundle_round_trip(
+    benchmark_result,
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    restored = load_index_bundle(output)
+
+    assert restored.document == (
+        benchmark_result.document
+    )
+
+    document_id = restored.document_id
+
+    assert restored.index.export_document(
+        document_id
+    ) == benchmark_result.index.export_document(
+        document_id
+    )
+
+
+def test_benchmark_bundle_preserves_all_source_units(
+    benchmark_result,
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    restored = load_index_bundle(output)
+
+    for unit in benchmark_result.source_units:
+        assert (
+            restored.resolver.get_benchmark_unit_text(
+                restored.document_id,
+                restored.document_version,
+                unit.source_unit_id,
+            )
+            == unit.original_text
+        )
+
+
+def test_benchmark_source_schema(
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    data = json.loads(
+        (output / "source_text.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert data["schema_version"] == "1.1.0"
+    assert data["source_type"] == "benchmark"
+    assert "benchmark_units" in data
+    assert "pdf_blocks" not in data
+
+
+def test_benchmark_corrupted_evidence_rejected(
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    path = output / "source_text.json"
+
+    data = json.loads(
+        path.read_text(encoding="utf-8")
+    )
+
+    unit = next(
+        item for item in data["benchmark_units"]
+        if item["original_text"].strip()
+    )
+
+    unit["original_text"] = "Corrupted evidence."
+
+    path.write_text(
+        json.dumps(data),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError):
+        load_index_bundle(output)
+
+
+def test_benchmark_duplicate_source_rejected(
+    benchmark_result,
+):
+    data = benchmark_source_text_to_dict(
+        benchmark_result.document.document_id,
+        benchmark_result.document.version,
+        benchmark_result.source_units,
+    )
+
+    data["benchmark_units"].append(
+        dict(data["benchmark_units"][0])
+    )
+
+    with pytest.raises(
+        SourceTextSerializationError,
+        match="Duplicate",
+    ):
+        source_text_from_dict(data)
+
+
+def test_benchmark_revision_mismatch_rejected(
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    path = output / "source_text.json"
+
+    data = json.loads(
+        path.read_text(encoding="utf-8")
+    )
+
+    data["document_version"] = "incorrect-version"
+
+    path.write_text(
+        json.dumps(data),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="version"):
+        load_index_bundle(output)
+
+
+def test_benchmark_bundle_not_overwritten(
+    benchmark_result,
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    with pytest.raises(FileExistsError):
+        save_index_bundle(
+            index=benchmark_result.index,
+            document_id=(
+                benchmark_result.document.document_id
+            ),
+            source_units=benchmark_result.source_units,
+            output_directory=output,
+        )
+
+
+def test_benchmark_requires_source_units(
+    benchmark_result,
+    tmp_path,
+):
+    with pytest.raises(
+        TypeError,
+        match="source units",
+    ):
+        save_index_bundle(
+            index=benchmark_result.index,
+            document_id=(
+                benchmark_result.document.document_id
+            ),
+            output_directory=tmp_path / "invalid",
+        )
+
+
+def test_benchmark_source_type_mismatch(
+    benchmark_bundle,
+):
+    output, bundle = benchmark_bundle
+
+    path = output / "source_text.json"
+
+    data = {
+        "schema_version": "1.0.0",
+        "document_id": bundle.document_id,
+        "document_version": bundle.document_version,
+        "source_type": "pdf",
+        "pdf_blocks": [],
+    }
+
+    path.write_text(
+        json.dumps(data),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        IndexBundleError,
+        match="type does not match",
+    ):
+        load_index_bundle(output)

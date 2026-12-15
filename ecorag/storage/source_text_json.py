@@ -6,8 +6,8 @@ The source-text file is independent of index.json.
 Original text is stored without normalization or whitespace changes.
 Records are scoped to document identity, revision, page and block ID.
 
-The format is intentionally PDF-specific for the initial prototype.
-Benchmark source-unit persistence can be added in a later schema version.
+PDF source records use schema 1.0.0.
+Benchmark source-unit records use schema 1.1.0.
 """
 
 import json
@@ -26,6 +26,7 @@ from ecorag.storage.source_text import (
 
 
 SOURCE_TEXT_SCHEMA_VERSION = "1.0.0"
+BENCHMARK_SOURCE_TEXT_SCHEMA_VERSION = "1.1.0"
 
 VALID_EXTRACTION_METHODS = {
     None,
@@ -199,6 +200,187 @@ def source_text_to_json(
     )
 
 
+
+
+def benchmark_source_text_to_dict(
+    document_id,
+    document_version,
+    source_units,
+):
+    """Serialize original benchmark source units."""
+
+    _validate_identity(
+        document_id,
+        document_version,
+    )
+
+    records = []
+    identifiers = set()
+
+    for unit in source_units:
+        unit_id = unit.source_unit_id
+        text = unit.original_text
+
+        _require_identifier(
+            unit_id,
+            "source_unit_id",
+        )
+
+        if not isinstance(text, str):
+            raise SourceTextSerializationError(
+                "original_text must be a string."
+            )
+
+        if unit_id in identifiers:
+            raise SourceTextSerializationError(
+                f"Duplicate benchmark source unit: {unit_id}."
+            )
+
+        identifiers.add(unit_id)
+
+        records.append({
+            "source_unit_id": unit_id,
+            "original_text": text,
+        })
+
+    return {
+        "schema_version": (
+            BENCHMARK_SOURCE_TEXT_SCHEMA_VERSION
+        ),
+        "document_id": document_id,
+        "document_version": document_version,
+        "source_type": "benchmark",
+        "benchmark_units": records,
+    }
+
+
+def benchmark_source_text_to_json(
+    document_id,
+    document_version,
+    source_units,
+    indent=2,
+):
+    return json.dumps(
+        benchmark_source_text_to_dict(
+            document_id,
+            document_version,
+            source_units,
+        ),
+        indent=indent,
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+
+
+def benchmark_source_text_from_dict(
+    data,
+    expected_document_id=None,
+    expected_document_version=None,
+):
+    """Restore benchmark text without normalization."""
+
+    expected_keys = {
+        "schema_version",
+        "document_id",
+        "document_version",
+        "source_type",
+        "benchmark_units",
+    }
+
+    if set(data) != expected_keys:
+        raise SourceTextSerializationError(
+            "Invalid benchmark source-text fields."
+        )
+
+    if (
+        data["schema_version"]
+        != BENCHMARK_SOURCE_TEXT_SCHEMA_VERSION
+    ):
+        raise SourceTextSerializationError(
+            "Unsupported source-text schema version."
+        )
+
+    if data["source_type"] != "benchmark":
+        raise SourceTextSerializationError(
+            "Invalid benchmark source type."
+        )
+
+    document_id = data["document_id"]
+    document_version = data["document_version"]
+
+    _validate_identity(
+        document_id,
+        document_version,
+    )
+
+    if (
+        expected_document_id is not None
+        and document_id != expected_document_id
+    ):
+        raise SourceTextSerializationError(
+            "Source-text document ID does not match the index."
+        )
+
+    if (
+        expected_document_version is not None
+        and document_version != expected_document_version
+    ):
+        raise SourceTextSerializationError(
+            "Source-text document version does not match the index."
+        )
+
+    records = data["benchmark_units"]
+
+    if not isinstance(records, list):
+        raise SourceTextSerializationError(
+            "benchmark_units must be a list."
+        )
+
+    resolver = InMemorySourceTextResolver()
+    identifiers = set()
+
+    for record in records:
+        if (
+            not isinstance(record, dict)
+            or set(record) != {
+                "source_unit_id",
+                "original_text",
+            }
+        ):
+            raise SourceTextSerializationError(
+                "Invalid benchmark source record."
+            )
+
+        unit_id = record["source_unit_id"]
+        text = record["original_text"]
+
+        _require_identifier(
+            unit_id,
+            "source_unit_id",
+        )
+
+        if not isinstance(text, str):
+            raise SourceTextSerializationError(
+                "original_text must be a string."
+            )
+
+        if unit_id in identifiers:
+            raise SourceTextSerializationError(
+                f"Duplicate benchmark source unit: {unit_id}."
+            )
+
+        identifiers.add(unit_id)
+
+        resolver.add_benchmark_unit(
+            document_id,
+            document_version,
+            unit_id,
+            text,
+        )
+
+    return resolver
+
+
 def source_text_from_dict(
     data: dict,
     expected_document_id: str | None = None,
@@ -209,6 +391,13 @@ def source_text_from_dict(
     if not isinstance(data, dict):
         raise SourceTextSerializationError(
             "Source-text data must be a dictionary."
+        )
+
+    if data.get("source_type") == "benchmark":
+        return benchmark_source_text_from_dict(
+            data,
+            expected_document_id,
+            expected_document_version,
         )
 
     expected_keys = {
@@ -481,7 +670,10 @@ def validate_source_text_identity(
             "Document version does not match index manifest."
         )
 
-    if document.source_type.value != "pdf":
+    if document.source_type.value not in {
+        "pdf",
+        "benchmark",
+    }:
         raise SourceTextSerializationError(
-            "PDF source-text persistence requires a PDF document."
+            "Unsupported source-text document type."
         )
