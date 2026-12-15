@@ -12,6 +12,7 @@ def evaluate_result(case: EvaluationCase, result) -> dict:
     status = result.answer.status
     failed = status == AnswerStatus.GENERATION_FAILED or (
         status == AnswerStatus.INSUFFICIENT_EVIDENCE and result.final_coverage.used_fallback
+        and result.answer.attempts == 0
     )
     prediction = "" if failed else (
         "Unanswerable" if status == AnswerStatus.INSUFFICIENT_EVIDENCE

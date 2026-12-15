@@ -43,6 +43,8 @@ from ecorag.online.answer_generator import (
     GroundedAnswerGenerator,
 )
 
+from ecorag.online.independent_answer_generator import IndependentAnswerGenerator
+
 from ecorag.online.pipeline_types import (
     PipelineMetrics,
     QAResult,
@@ -63,6 +65,7 @@ class EcoRAGPipeline:
         expansion_config: ExpansionConfig | None = None,
         context_config: ContextConfig | None = None,
         answer_config: AnswerConfig | None = None,
+        independent_answer_generator: IndependentAnswerGenerator | None = None,
     ) -> None:
 
         self.index = index
@@ -94,7 +97,7 @@ class EcoRAGPipeline:
             context_config
         )
 
-        self.answer_generator = GroundedAnswerGenerator(
+        self.answer_generator = independent_answer_generator or GroundedAnswerGenerator(
             llm,
             answer_config,
         )

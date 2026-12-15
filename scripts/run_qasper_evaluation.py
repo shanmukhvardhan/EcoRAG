@@ -14,6 +14,7 @@ from ecorag.core.validation import validate_embedding_compatibility
 from ecorag.models.llm_client import OpenAICompatibleLLM
 from ecorag.models.embedding_client import OpenAICompatibleEmbeddingModel
 from ecorag.online.qa_pipeline import EcoRAGPipeline
+from ecorag.online.independent_answer_generator import IndependentAnswerGenerator
 from ecorag.online.retrieval_types import RetrievalConfig
 from ecorag.online.adaptive_threshold import ThresholdConfig, ThresholdPolicy
 from ecorag.online.expansion_types import ExpansionConfig
@@ -36,6 +37,7 @@ def main():
     parser.add_argument("--bundles", default="data/indexed/qasper_pilot_v0.3")
     parser.add_argument("--server", default="http://127.0.0.1:11434")
     parser.add_argument("--audit-only", action="store_true")
+    parser.add_argument("--answer-mode", choices=("gated", "independent"), default="gated")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     output = Path(args.output)
@@ -78,6 +80,11 @@ def main():
                                 max_node_evaluations=100, max_new_passages=6, max_context_chars=6000)
     context = ContextConfig(max_passages=6, max_context_chars=4000)
     decomposition = DecompositionConfig(max_requirements=3)
+    class ShortAnswerModel:
+        def generate(self, prompt):
+            return llm.generate(prompt, max_tokens=256)
+    independent = (IndependentAnswerGenerator(ShortAnswerModel())
+                   if args.answer_mode == "independent" else None)
     pipelines, bundles = {}, {}
     for entry in manifest["documents"]:
         path = Path(args.bundles) / entry["paper_id"]
@@ -93,18 +100,20 @@ def main():
         validate_embedding_compatibility(bundle.index.get_embedding_config(doc.document_id), embedding.config)
         pipelines[doc.document_id] = EcoRAGPipeline(bundle.index, embedding, llm,
             retrieval_config=retrieval, expansion_config=expansion, context_config=context,
-            decomposition_config=decomposition)
+            decomposition_config=decomposition, independent_answer_generator=independent)
         bundles[doc.document_id] = {name: sha256(path / name) for name in ("index.json", "source_text.json")}
     class Runtime:
         def run(self, document_id, question):
             print("Evaluating:", document_id, question, flush=True)
             return pipelines[document_id].run(document_id, question)
     report = run_benchmark(cases, Runtime(), llm=llm)
-    report.update({"method": "ecorag_adaptive", "audit": audit, "bundles": bundles,
+    report.update({"method": "ecorag_adaptive" if independent is None else "ecorag_adaptive_independent",
+                   "answer_mode": args.answer_mode, "audit": audit, "bundles": bundles,
                    "llm_model": LLM_MODEL, "llm_revision": LLM_REVISION, "json_mode": True,
                    "embedding_config": asdict(embedding.config),
                    "configuration": {"retrieval": asdict(retrieval), "expansion": asdict(expansion),
-                                     "context": asdict(context), "decomposition": asdict(decomposition)}})
+                                     "context": asdict(context), "decomposition": asdict(decomposition),
+                                     "answer_max_tokens": 256 if independent is not None else 1200}})
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
