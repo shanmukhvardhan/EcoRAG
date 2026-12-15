@@ -450,3 +450,77 @@ def test_benchmark_source_type_mismatch(
         match="type does not match",
     ):
         load_index_bundle(output)
+class RecordingLLM(FakeLLM):
+
+    def __init__(self):
+        self.prompts = []
+
+    def generate(self, prompt, max_tokens=600):
+        self.prompts.append(prompt)
+
+        return super().generate(
+            prompt,
+            max_tokens=max_tokens,
+        )
+
+
+class RecordingEmbeddingModel(FakeEmbeddingModel):
+
+    def __init__(self):
+        self.inputs = []
+
+    def embed_documents(self, texts):
+        self.inputs.extend(texts)
+        return super().embed_documents(texts)
+
+
+def test_gold_annotations_never_enter_offline_models(record):
+    from copy import deepcopy
+
+    modified = deepcopy(record)
+
+    secret_answer = "GOLD_ANSWER_SENTINEL_94731"
+    secret_evidence = "GOLD_EVIDENCE_SENTINEL_94732"
+    secret_question = "GOLD_QUESTION_SENTINEL_94733"
+
+    modified["qas"] = [
+        {
+            "question_id": "hidden-question",
+            "question": secret_question,
+            "answers": [
+                {
+                    "answer": {
+                        "free_form_answer": secret_answer,
+                        "evidence": [secret_evidence],
+                    }
+                }
+            ],
+        }
+    ]
+
+    clean_llm = RecordingLLM()
+    clean_embedding = RecordingEmbeddingModel()
+
+    BenchmarkOfflinePipeline(
+        clean_llm,
+        clean_embedding,
+    ).process_document(record)
+
+    gold_llm = RecordingLLM()
+    gold_embedding = RecordingEmbeddingModel()
+
+    BenchmarkOfflinePipeline(
+        gold_llm,
+        gold_embedding,
+    ).process_document(modified)
+
+    assert clean_llm.prompts
+    assert clean_embedding.inputs
+
+    assert clean_llm.prompts == gold_llm.prompts
+    assert clean_embedding.inputs == gold_embedding.inputs
+
+    for text in gold_llm.prompts + gold_embedding.inputs:
+        assert secret_answer not in text
+        assert secret_evidence not in text
+        assert secret_question not in text

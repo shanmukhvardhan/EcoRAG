@@ -1,5 +1,14 @@
 
-"""Build hierarchical document nodes from detected PDF headings."""
+"""Build hierarchical document nodes from detected PDF headings.
+
+Supports:
+- Case A: Table of contents and body headings.
+- Case B: Body headings without a table of contents.
+- Case C: Optional semantic hierarchy induction.
+- Original source-block preservation.
+- Deterministic hierarchy identifiers.
+- Immediate hierarchy validation.
+"""
 
 from dataclasses import dataclass
 
@@ -8,12 +17,16 @@ from ecorag.core.schemas import (
     Node,
     NodeType,
     StructureOrigin,
+    StructureCase,
 )
 
 from ecorag.core.validation import validate_hierarchy
 
 from ecorag.offline.pdf_extractor import PDFExtractionResult
+
 from ecorag.offline.structure_detector import StructureAssessment
+
+from ecorag.offline.semantic_segmenter import SemanticSegment
 
 
 @dataclass(frozen=True)
@@ -41,6 +54,8 @@ class HierarchyBuilder:
         document: Document,
         extraction: PDFExtractionResult,
         assessment: StructureAssessment,
+        *,
+        semantic_segments: tuple[SemanticSegment, ...] | None = None,
     ) -> HierarchyBuildResult:
 
         if not document.document_id.strip():
@@ -54,6 +69,51 @@ class HierarchyBuilder:
                 "Document page_count does not match extraction."
             )
 
+        # Validate optional Case C semantic segments.
+        if semantic_segments is not None:
+
+            if assessment.structure_case != StructureCase.C:
+                raise ValueError(
+                    "Semantic segments are supported only for Case C."
+                )
+
+            expected_start = 0
+
+            for segment in semantic_segments:
+
+                if (
+                    type(segment.start_index) is not int
+                    or type(segment.end_index) is not int
+                ):
+                    raise ValueError(
+                        "Semantic segment indices must be integers."
+                    )
+
+                if segment.start_index != expected_start:
+                    raise ValueError(
+                        "Semantic segments must be contiguous."
+                    )
+
+                if segment.end_index <= segment.start_index:
+                    raise ValueError(
+                        "Semantic segments cannot be empty."
+                    )
+
+                if segment.end_index > len(
+                    extraction.text_blocks
+                ):
+                    raise ValueError(
+                        "Semantic segment exceeds source block count."
+                    )
+
+                expected_start = segment.end_index
+
+            if expected_start != len(extraction.text_blocks):
+                raise ValueError(
+                    "Semantic segments must cover every source block."
+                )
+
+        # Build a lookup for detected explicit headings.
         heading_map = {}
 
         for heading in assessment.heading_candidates:
@@ -88,6 +148,8 @@ class HierarchyBuilder:
         next_order = 1
 
         def add_node(node: Node) -> None:
+            """Register a node and connect it to its parent."""
+
             nonlocal next_order
 
             if node.node_id in node_lookup:
@@ -135,7 +197,6 @@ class HierarchyBuilder:
                 heading_level=None,
                 local_title=local_title,
 
-                # IMPORTANT:
                 # Every node's title_path must end
                 # with its own local_title.
                 title_path=(
@@ -161,8 +222,93 @@ class HierarchyBuilder:
 
             block_to_leaf[block.block_id] = node_id
 
-        for block in extraction.text_blocks:
+        # Prepare deterministic Case C section boundaries.
+        semantic_starts = {}
 
+        if semantic_segments is not None:
+
+            semantic_starts = {
+                segment.start_index: (index, segment)
+                for index, segment in enumerate(
+                    semantic_segments,
+                    start=1,
+                )
+            }
+
+        semantic_parent = root
+
+        # Traverse source blocks in their original reading order.
+        for block_index, block in enumerate(
+            extraction.text_blocks
+        ):
+
+            # -------------------------------------------------
+            # Case C: Optional semantic hierarchy induction.
+            # -------------------------------------------------
+            if semantic_segments is not None:
+
+                if block_index in semantic_starts:
+
+                    section_index, segment = (
+                        semantic_starts[block_index]
+                    )
+
+                    section_title = (
+                        f"Inferred section {section_index}"
+                    )
+
+                    section_node = Node(
+                        node_id=(
+                            f"{document.document_id}"
+                            f"::semantic::{section_index:04d}"
+                        ),
+                        document_id=document.document_id,
+                        parent_id=root.node_id,
+                        depth=1,
+                        heading_level=1,
+                        local_title=section_title,
+                        title_path=[
+                            document.title,
+                            section_title,
+                        ],
+                        order_index=next_order,
+                        node_type=NodeType.HEADING,
+                        structure_origin=StructureOrigin.INFERRED,
+                        metadata={
+                            "induction_method": (
+                                "adjacent_block_cosine_v1"
+                            ),
+                            "start_block_index": (
+                                segment.start_index
+                            ),
+                            "end_block_index": (
+                                segment.end_index
+                            ),
+                            "block_count": (
+                                segment.block_count
+                            ),
+                            "boundary_similarity": (
+                                segment.boundary_similarity
+                            ),
+                        },
+                    )
+
+                    add_node(section_node)
+
+                    semantic_parent = section_node
+
+                # Original evidence remains in content leaves.
+                add_content_block(
+                    block,
+                    semantic_parent,
+                )
+
+                continue
+
+            # -------------------------------------------------
+            # Case A, Case B and default Case C:
+            # Existing heading-based hierarchy construction.
+            # -------------------------------------------------
             heading = heading_map.get(block.block_id)
 
             if heading is not None:
@@ -230,6 +376,7 @@ class HierarchyBuilder:
                     (level, heading_node)
                 )
 
+                # Preserve the original heading text as evidence.
                 add_content_block(
                     block,
                     heading_node,
@@ -270,6 +417,8 @@ def build_document_hierarchy(
     document: Document,
     extraction: PDFExtractionResult,
     assessment: StructureAssessment,
+    *,
+    semantic_segments: tuple[SemanticSegment, ...] | None = None,
 ) -> HierarchyBuildResult:
     """Convenience function for hierarchy construction."""
 
@@ -277,4 +426,5 @@ def build_document_hierarchy(
         document,
         extraction,
         assessment,
+        semantic_segments=semantic_segments,
     )
