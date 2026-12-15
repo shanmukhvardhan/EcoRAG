@@ -1,4 +1,3 @@
-
 """Bottom-up semantic enrichment of EcoRag document hierarchies.
 
 Features:
@@ -405,6 +404,7 @@ class SemanticEnricher:
         progress_interval: int = 10,
         prompt_char_budget: int = DEFAULT_PROMPT_CHAR_BUDGET,
         max_aggregation_rounds: int = 16,
+        enable_compression_recovery: bool = True,
     ):
         if llm is None:
             raise ValueError("An LLM is required.")
@@ -443,6 +443,10 @@ class SemanticEnricher:
                 "max_aggregation_rounds must be positive."
             )
 
+        if type(enable_compression_recovery) is not bool:
+            raise ValueError("enable_compression_recovery must be boolean.")
+
+        self.enable_compression_recovery = enable_compression_recovery
         self.llm = llm
         self.max_tokens = max_tokens
         self.max_retries = max_retries
@@ -517,6 +521,78 @@ class SemanticEnricher:
             f"Unexpected enrichment failure for node {node_id}."
         )
 
+    def _compress_intermediates(self, node, children):
+        """Recover stalled aggregation without altering stored evidence.
+
+        Each accepted temporary representation must fit twice in the
+        ordinary parent prompt. Equal titles and additive JSON rendering
+        then ensure that any two accepted representations fit together.
+        """
+        def representation(summary, key_points):
+            return SimpleNamespace(
+                local_title="Compressed representation",
+                summary=summary,
+                key_points=key_points,
+            )
+
+        empty = representation("", [])
+        target = (self.prompt_char_budget - len(
+            _parent_prompt(node, [empty, empty])
+        )) // 2
+        if target < 64:
+            raise ValueError(
+                f"Semantic aggregation cannot reduce node {node.node_id}: "
+                "insufficient compression budget."
+            )
+
+        compressed = []
+        for child in children:
+            candidate = representation(child.summary, list(child.key_points))
+            if len(_parent_prompt(node, [candidate, candidate])) <= self.prompt_char_budget:
+                compressed.append(candidate)
+                continue
+
+            # Replace an existing instruction rather than append to a
+            # potentially full prompt. Validate the complete rendered input.
+            for attempt in range(self.max_retries + 1):
+                goal = max(32, target // (attempt + 1))
+                instruction = (
+                    f"Compress to at most {goal} characters total across "
+                    "summary and key points. Remove repetition; preserve "
+                    "distinct facts and values. Use short phrases."
+                )
+                prompt = _parent_prompt(node, [child]).replace(
+                    "3. Produce a concise parent-level summary.",
+                    "3. " + instruction,
+                    1,
+                )
+                if len(prompt) > self.prompt_char_budget:
+                    # Compact only the JSON formatting, never its contents.
+                    payload = [{"title": child.local_title,
+                                "summary": child.summary,
+                                "key_points": child.key_points}]
+                    prompt = prompt.replace(
+                        json.dumps(payload, ensure_ascii=False, indent=2),
+                        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                        1,
+                    )
+                if len(prompt) > self.prompt_char_budget:
+                    raise ValueError(
+                        f"Semantic aggregation cannot reduce node {node.node_id}: "
+                        "compression input exceeds prompt budget."
+                    )
+                summary, points = self._generate_enrichment(prompt, node.node_id)
+                candidate = representation(summary, points)
+                if len(_parent_prompt(node, [candidate, candidate])) <= self.prompt_char_budget:
+                    compressed.append(candidate)
+                    break
+            else:
+                raise ValueError(
+                    f"Semantic aggregation cannot reduce node {node.node_id}: "
+                    "compression output exceeds representation budget."
+                )
+        return compressed
+
     def _aggregate_bounded(
         self,
         node,
@@ -541,6 +617,8 @@ class SemanticEnricher:
                 f"No child information available for "
                 f"node {node.node_id}."
             )
+
+        recovery_used = False
 
         for round_index in range(
             self.max_aggregation_rounds
@@ -613,6 +691,11 @@ class SemanticEnricher:
                 len(reduced) >= len(current)
                 and new_size >= old_size
             ):
+                if self.enable_compression_recovery and not recovery_used:
+                    # Recover from the pre-expansion representations.
+                    current = self._compress_intermediates(node, current)
+                    recovery_used = True
+                    continue
                 raise ValueError(
                     "Semantic aggregation cannot "
                     f"reduce node {node.node_id} "

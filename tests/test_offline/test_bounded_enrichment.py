@@ -1,4 +1,3 @@
-
 import json
 from types import SimpleNamespace
 
@@ -313,6 +312,7 @@ def test_nonconverging_aggregation_fails():
     enricher = SemanticEnricher(
         llm,
         prompt_char_budget=3000,
+        enable_compression_recovery=False,
     )
 
     children = [
@@ -377,3 +377,46 @@ def test_aggregation_round_limit():
         len(prompt) <= 3000
         for prompt in llm.prompts
     )
+
+
+def test_compression_recovers_stalled_aggregation():
+    class RecoveringLLM(RecordingLLM):
+        def generate(self, prompt, max_tokens=600):
+            self.prompts.append(prompt)
+            if "Compress to at most" in prompt:
+                return json.dumps({"summary": "Compact fact.", "key_points": ["Fact."]})
+            if "Compressed representation" in prompt:
+                return json.dumps({"summary": "Combined facts.", "key_points": ["Fact."]})
+            return json.dumps({"summary": "x" * 1500, "key_points": ["Fact."]})
+
+    llm = RecoveringLLM()
+    enricher = SemanticEnricher(llm, prompt_char_budget=3000)
+    children = [SimpleNamespace(local_title=f"Child {i}", summary="x" * 1400,
+                                key_points=["Fact."]) for i in range(2)]
+    before = [(c.summary, list(c.key_points)) for c in children]
+    summary, _ = enricher._aggregate_bounded(make_node(), children)
+    assert summary == "Combined facts."
+    assert any("Compress to at most" in p for p in llm.prompts)
+    assert all(len(p) <= 3000 for p in llm.prompts)
+    assert [(c.summary, c.key_points) for c in children] == before
+
+
+def test_compression_rejects_noncompliant_output():
+    class VerboseLLM(RecordingLLM):
+        def generate(self, prompt, max_tokens=600):
+            self.prompts.append(prompt)
+            return json.dumps({"summary": "x" * 1500, "key_points": ["Fact."]})
+
+    llm = VerboseLLM()
+    enricher = SemanticEnricher(llm, prompt_char_budget=3000, max_retries=1)
+    children = [SimpleNamespace(local_title=f"Child {i}", summary="x" * 1400,
+                                key_points=["Fact."]) for i in range(2)]
+    with pytest.raises(ValueError, match="compression output exceeds"):
+        enricher._aggregate_bounded(make_node(), children)
+    assert len(llm.prompts) == 4
+    assert all(len(p) <= 3000 for p in llm.prompts)
+
+
+def test_invalid_compression_flag():
+    with pytest.raises(ValueError, match="boolean"):
+        SemanticEnricher(RecordingLLM(), enable_compression_recovery=1)
